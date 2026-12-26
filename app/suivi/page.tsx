@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Shell from "@/components/Shell";
+import Shell, { Banner, Card } from "@/components/Shell";
 import { ICheck } from "@/components/Icons";
 
 type Res = { status: string; first_name: string; school: string | null; kind: string; pickup: boolean; reject_reason: string | null };
@@ -49,13 +49,8 @@ export default function Suivi() {
 
   return (
     <Shell follow={false}>
-      <section className="bg-brand text-white">
-        <div className="mx-auto max-w-2xl px-4 pb-8 pt-4 sm:px-6 sm:pt-8">
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Suivre ma demande</h1>
-          <p className="mt-2 text-lg text-white/85">Entrez votre code de suivi et le numéro donné à l&apos;envoi.</p>
-        </div>
-      </section>
-      <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+      <Banner title="Suivre ma demande">Entrez votre code de suivi et le numéro donné à l&apos;envoi.</Banner>
+      <Card>
         <form onSubmit={go} className="space-y-5">
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
@@ -67,14 +62,14 @@ export default function Suivi() {
               <input id="phone" name="phone" type="tel" inputMode="tel" autoComplete="tel" className="field" placeholder="77 123 45 67" required maxLength={20} />
             </div>
           </div>
-          <button className="btn btn-primary w-full sm:w-auto" disabled={busy}>
+          <button className="btn btn-primary min-h-12 w-full sm:w-auto" disabled={busy}>
             {busy ? <><span className="spinner" /> Recherche</> : "Voir ma demande"}
           </button>
           {err ? <p role="alert" className="err">{err}</p> : null}
         </form>
 
         {res ? (
-          <div className="animate-fade mt-10 border-t border-line pt-8" role="status">
+          <div className="animate-page mt-8 border-t border-line pt-8" role="status">
             <h2 className="text-2xl font-extrabold tracking-tight">{res.first_name}</h2>
             {res.school || express ? <p className="text-muted">{res.school ?? "Photo urgente"}</p> : null}
             {res.status === "rejected" ? (
@@ -88,7 +83,7 @@ export default function Suivi() {
                 {stages.map(({ t, d }, i) => {
                   const on = i <= lvl;
                   return (
-                    <li key={t} className="relative flex gap-4 pb-7 last:pb-0" aria-current={i === lvl ? "step" : undefined}>
+                    <li key={t} className="step-next relative flex gap-4 pb-7 last:pb-0" style={{ animationDelay: `${i * 90}ms` }} aria-current={i === lvl ? "step" : undefined}>
                       {i < stages.length - 1 ? <span className={`absolute left-[15px] top-8 h-[calc(100%-2rem)] w-0.5 ${i < lvl ? "bg-brand" : "bg-line"}`} /> : null}
                       <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${on ? "bg-brand text-white" : "border-2 border-line"}`}>{on ? <ICheck className="h-4 w-4" /> : null}</span>
                       <div className="pt-1">
@@ -102,7 +97,7 @@ export default function Suivi() {
             )}
           </div>
         ) : null}
-      </div>
+      </Card>
     </Shell>
   );
 }

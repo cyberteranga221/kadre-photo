@@ -31,15 +31,18 @@ button:not(:disabled), label:has(input[type="file"]) { cursor: pointer; }
   width: 100%; border: 1px solid #aab1c2; background: #fff; border-radius: .5rem;
   padding: .8rem .9rem; font-size: 1rem; outline: none; transition: border-color .15s, box-shadow .15s;
 }
+.field-sm { padding-block: .55rem; min-height: 2.75rem; font-size: .9375rem; }
 .field::placeholder { color: #8b93a7; }
 .field:hover { border-color: var(--color-muted); }
 .field:focus { border-color: var(--color-brand); box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-brand) 20%, transparent); }
 .field[aria-invalid="true"] { border-color: var(--color-danger); }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem; border-radius: .5rem; min-height: 2.75rem;
-  padding: .65rem 1.1rem; font-weight: 650; white-space: nowrap; border: 1px solid transparent; transition: background .15s, border-color .15s;
+  padding: .65rem 1.1rem; font-weight: 650; white-space: nowrap; border: 1px solid transparent; transition: background .15s, border-color .15s, transform .15s, filter .15s;
 }
+.btn:active:not(:disabled) { transform: scale(.98); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn > svg, .btn span > svg { flex-shrink: 0; }
 .btn-sm { min-height: 2.25rem; padding: .35rem .8rem; font-size: .875rem; }
 .btn-primary { background: var(--color-brand); color: #fff; }
 .btn-primary:hover:not(:disabled) { background: var(--color-brand-700); }
@@ -49,19 +52,23 @@ button:not(:disabled), label:has(input[type="file"]) { cursor: pointer; }
 .err { color: var(--color-danger); font-size: .875rem; margin-top: .4rem; font-weight: 550; }
 .box { background: #fff; border: 1px solid var(--color-line); border-radius: .75rem; }
 .crop-frame { touch-action: none; }
+.icon-btn { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .5rem; transition: background .15s; }
+.icon-btn:hover:not(:disabled) { background: var(--color-paper); }
+.icon-btn:disabled { opacity: .3; }
+.kbd { display: none; font: inherit; font-size: .7rem; line-height: 1.25rem; min-width: 1.25rem; text-align: center; border-radius: .3rem; border: 1px solid currentColor; opacity: .55; }
+@media (hover: hover) and (min-width: 768px) { .kbd { display: inline-block; } }
 }
 
 /* ---------- Mouvement ---------- */
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes drawer-in { from { transform: translateX(100%); } to { transform: none; } }
-@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes scan { 0%, 100% { top: 8%; } 50% { top: 92%; } }
 @keyframes pulse { 50% { opacity: .55; } }
 .spinner { width: 1.1rem; height: 1.1rem; border-radius: 9999px; border: 2.5px solid currentColor; border-top-color: transparent; animation: spin .7s linear infinite; }
 .animate-fade { animation: fade-in .2s ease-out both; }
-.animate-drawer { animation: sheet-in .25s cubic-bezier(.2,.8,.2,1) both; }
-@media (min-width: 768px) { .animate-drawer { animation-name: drawer-in; } }
+/* « backwards » : pas de transform restant, qui casserait les éléments fixes ou collants. */
+.animate-page { animation: page-in .35s cubic-bezier(.22,1,.36,1) backwards; }
 .scan-line { position: absolute; left: 0; right: 0; height: 2px; background: var(--color-brand); animation: scan 2.4s ease-in-out infinite; }
 .skeleton { background: #e6e9f0; animation: pulse 1.4s ease-in-out infinite; }
 .switch { position: relative; width: 2.75rem; height: 1.6rem; border-radius: 9999px; background: #aab1c2; transition: background .2s; flex-shrink: 0; }
@@ -72,3 +79,53 @@ button:not(:disabled), label:has(input[type="file"]) { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Démonstration de l'accueil ---------- */
+/* Boucle de 9 s : on cadre (0-35 %), on valide (35-50 %), les tirages sortent (50-92 %). */
+.demo { position: relative; height: 25rem; margin-top: 1.500rem; }
+.demo-phone { position: absolute; left: 50%; top: 0; width: 15.500rem; height: 31rem; margin-left: -10.500rem; border-radius: 2.400rem; background: #0b1020; padding: .600rem; box-shadow: 0 0 0 1px rgb(255 255 255 / .14), 0 40px 70px -30px rgb(0 0 0 / .7); }
+.demo-screen { position: relative; height: 100%; overflow: hidden; border-radius: 1.900rem; background: #cfd9ee; }
+.demo-shot { position: absolute; inset: 0 0 5.500rem; animation: demo-shot 9s cubic-bezier(.6,0,.2,1) infinite; transform-origin: 50% 100%; }
+.demo-guide { position: absolute; left: 6%; top: 5.300rem; width: 88%; }
+.demo-line { position: absolute; left: 6%; right: 6%; height: 2px; background: #7fa2ff; box-shadow: 0 0 14px 2px rgb(127 162 255 / .8); animation: demo-line 9s linear infinite; }
+.demo-ok { position: absolute; left: 50%; bottom: 7rem; display: flex; align-items: center; gap: .400rem; translate: -50% 0; white-space: nowrap; border-radius: 9999px; background: var(--color-ok); color: #fff; padding: .450rem .900rem; font-size: .875rem; font-weight: 700; animation: demo-ok 9s cubic-bezier(.22,1,.36,1) infinite; }
+.demo-shutter { position: absolute; left: 50%; bottom: 1.200rem; width: 3.600rem; height: 3.600rem; translate: -50% 0; border-radius: 9999px; background: #fff; box-shadow: 0 0 0 4px rgb(255 255 255 / .35); }
+.demo-screen::after { content: ""; position: absolute; inset: auto 0 0; height: 5.500rem; background: #0b1020; z-index: 0; }
+.demo-shutter, .demo-ok { z-index: 1; }
+.demo-print { position: absolute; left: 50%; width: 8.200rem; height: 10.540rem; background: #fff; box-shadow: 0 0 0 .400rem #fff, 0 24px 40px -16px rgb(0 0 0 / .55); }
+.demo-print-0 { top: 2.500rem; margin-left: 5.500rem; rotate: 5deg; animation: demo-out 9s cubic-bezier(.22,1,.36,1) infinite; }
+.demo-print-1 { top: 13rem; margin-left: 4.200rem; rotate: -4deg; animation: demo-out 9s cubic-bezier(.22,1,.36,1) .18s infinite; }
+.demo-prints { position: absolute; inset: 0; z-index: 0; }
+.demo-dim { position: absolute; left: 50%; top: .200rem; margin-left: 5.700rem; white-space: nowrap; font-size: .875rem; font-weight: 700; animation: demo-out 9s cubic-bezier(.22,1,.36,1) .3s infinite; }
+@keyframes demo-shot { 0%, 14% { transform: scale(1.080) translate(13%, 7%) rotate(-6deg); } 32%, 96% { transform: scale(.8); } 100% { transform: scale(1.080) translate(13%, 7%) rotate(-6deg); } }
+@keyframes demo-line { 0% { top: 5.500rem; opacity: 1; } 12% { top: 22rem; } 24% { top: 5.500rem; opacity: 1; } 32% { top: 14rem; opacity: 0; } 100% { top: 5.500rem; opacity: 0; } }
+@keyframes demo-ok { 0%, 34% { opacity: 0; transform: translateY(14px) scale(.9); } 41%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes demo-out { 0%, 46% { opacity: 0; transform: translateX(-9rem) rotate(-8deg); } 58%, 94% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-2rem); } }
+@media (min-width: 640px) and (max-width: 1023px) { .demo { height: 27rem; } }
+@media (min-width: 1024px) { .demo { height: 36rem; margin-top: 0; } .demo-phone { width: 17.500rem; height: 35rem; margin-left: -14rem; top: 3rem; } .demo-print { width: 10.500rem; height: 13.500rem; } .demo-print-0 { top: 5rem; margin-left: 4.800rem; } .demo-print-1 { top: 20rem; margin-left: 3rem; } .demo-dim { top: 2.300rem; margin-left: 6.500rem; font-size: 1rem; } .demo-guide { top: 6.400rem; } }
+
+/* Apparition au défilement, seulement là où le navigateur sait le faire. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal { animation: page-in linear backwards; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo * { animation: none !important; }
+  .demo-shot { transform: scale(.8); }
+  .demo-line { opacity: 0; }
+}
+
+/* ---------- Envoi par étapes ---------- */
+@keyframes step-next { from { opacity: 0; transform: translateX(28px); } }
+@keyframes step-prev { from { opacity: 0; transform: translateX(-28px); } }
+.step-next { animation: step-next .34s cubic-bezier(.22,1,.36,1) backwards; }
+.step-prev { animation: step-prev .34s cubic-bezier(.22,1,.36,1) backwards; }
+@keyframes pop { from { transform: scale(0); } 60% { transform: scale(1.120); } }
+.pop { animation: pop .5s cubic-bezier(.22,1,.36,1) backwards; }
+@keyframes eject { from { transform: translateY(-105%); } }
+.eject { animation: eject 1.100s cubic-bezier(.3,.9,.3,1) .35s backwards; }
+@keyframes count { from { transform: scale(1.500); opacity: 0; } }
+.count { animation: count .4s ease-out; }
+@keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+.flash { animation: flash .35s ease-out both; }

@@ -100,3 +100,33 @@ export const ISchool = ({ className }: P) => (
 export const IPlus = ({ className }: P) => (
   <svg {...base(className)}><path d="M12 5v14M5 12h14" /></svg>
 );
+export const IHome = ({ className }: P) => (
+  <svg {...base(className)}><path d="M3 11l9-8 9 8" /><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" /><path d="M10 21v-6h4v6" /></svg>
+);
+export const ITruck = ({ className }: P) => (
+  <svg {...base(className)}><path d="M2 6h12v11H2zM14 10h4l4 4v3h-8" /><circle cx="6.5" cy="18" r="2" fill="var(--icon-bg, #fff)" /><circle cx="17.5" cy="18" r="2" fill="var(--icon-bg, #fff)" /></svg>
+);
+export const IList = ({ className }: P) => (
+  <svg {...base(className)}><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>
+);
+export const IChevron = ({ className }: P) => (
+  <svg {...base(className)}><path d="M9 6l6 6-6 6" /></svg>
+);
+export const IMore = ({ className }: P) => (
+  <svg {...base(className)}><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+);
+export const IFlip = ({ className }: P) => (
+  <svg {...base(className)}><path d="M20 8h-5M20 8V3M20 8a9 9 0 0 0-16 2M4 16h5M4 16v5M4 16a9 9 0 0 0 16-2" /></svg>
+);
+export const IMail = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 7l8.5 6 8.5-6" /></svg>
+);
+export const IPin = ({ className }: P) => (
+  <svg {...base(className)}><path d="M12 21c5-5.5 7-8.6 7-11.5a7 7 0 1 0-14 0C5 12.400 7 15.500 12 21z" /><circle cx="12" cy="9.500" r="2.500" /></svg>
+);
+export const IChat = ({ className }: P) => (
+  <svg {...base(className)}><path d="M4 20l1.300-4A8 8 0 1 1 8 18.900z" /></svg>
+);
+export const IPanel = ({ className }: P) => (
+  <svg {...base(className)}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
+);

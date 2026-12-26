@@ -2,7 +2,7 @@ export type Status = "pending" | "approved" | "rejected" | "printed" | "delivere
 export type Row = {
   id: string; ref: string; first_name: string; last_name: string; school_id: string | null; phone: string;
   wave_txn: string | null; amount_fcfa: number; copies: number; photo_id: string; receipt_id: string | null; face_detected: boolean;
-  status: Status; reject_reason: string | null; created_at: string;
+  status: Status; reject_reason: string | null; created_at: string; printed_at: string | null;
   /** express : photo urgente. Sans quartier, le client vient retirer. */
   kind: "school" | "express"; delivery_zone: string | null; delivery_address: string | null;
 };
@@ -16,7 +16,7 @@ export const ST: Record<Status, { label: string; cls: string }> = {
   pending: { label: "À vérifier", cls: "bg-warn-50 text-warn" },
   approved: { label: "À imprimer", cls: "bg-brand-50 text-brand" },
   printed: { label: "Imprimée", cls: "bg-ok-50 text-ok" },
-  delivered: { label: "Livrée", cls: "bg-paper text-ink" },
+  delivered: { label: "Livrée", cls: "bg-line/60 text-ink" },
   rejected: { label: "Refusée", cls: "bg-danger-50 text-danger" },
 };
 export const fcfa = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " F";
@@ -53,3 +53,6 @@ export function F({ label, hint, children }: { label: string; hint?: string; chi
     </label>
   );
 }
+
+/** Ce que l'école doit encore ; négatif si elle a payé d'avance. */
+export const balance = (s: School) => s.billed - s.paid;

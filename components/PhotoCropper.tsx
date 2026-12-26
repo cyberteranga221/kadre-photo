@@ -70,7 +70,9 @@ export default function PhotoCropper({
   const [face, setFace] = useState<"loading" | "found" | "none" | "error">("loading");
   const [loadErr, setLoadErr] = useState("");
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ x: number; y: number; c: Crop } | null>(null);
+  // Un doigt déplace, deux doigts agrandissent. gap : écart entre les doigts au début du geste.
+  const drag = useRef<{ x: number; y: number; gap: number; c: Crop } | null>(null);
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
   const exportTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Chargement de l'image
@@ -122,6 +124,7 @@ export default function PhotoCropper({
     if (!cv || !img || !crop) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cssW = cv.clientWidth, cssH = cv.clientHeight;
+    if (!cssW) return; // étape cachée
     if (cv.width !== Math.round(cssW * dpr)) {
       cv.width = Math.round(cssW * dpr);
       cv.height = Math.round(cssH * dpr);
@@ -150,9 +153,11 @@ export default function PhotoCropper({
   }, [draw, img, crop, face]);
 
   useEffect(() => {
-    const onResize = () => draw();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const o = new ResizeObserver(() => draw());
+    o.observe(cv);
+    return () => o.disconnect();
   }, [draw]);
 
   if (loadErr) return <p className="err">{loadErr}</p>;
@@ -163,34 +168,34 @@ export default function PhotoCropper({
   const minH = Math.min(220, maxH);
   const zoom = maxH === minH ? 0 : (maxH - crop.h) / (maxH - minH);
 
+  const middle = () => {
+    const f = [...fingers.current.values()];
+    const [a, b] = [f[0], f[1] ?? f[0]];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
+  const grab = (c: Crop) => { drag.current = fingers.current.size ? { ...middle(), c } : null; };
+
   return (
     <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
-      <div className="relative w-full max-w-[240px] shrink-0 overflow-hidden rounded ring-1 ring-ink/25">
+      <div className="relative w-full max-w-[240px] shrink-0 overflow-hidden rounded-lg ring-1 ring-ink/25">
         <canvas
           ref={canvasRef}
           className="crop-frame block aspect-[35/45] w-full cursor-grab bg-line active:cursor-grabbing"
           onPointerDown={(e) => {
             (e.target as HTMLElement).setPointerCapture(e.pointerId);
-            drag.current = { x: e.clientX, y: e.clientY, c: crop };
+            fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            grab(crop);
           }}
           onPointerMove={(e) => {
-            if (!drag.current) return;
-            const cv = canvasRef.current!;
-            const k = drag.current.c.h / cv.clientHeight;
-            setCrop(
-              clampCrop(
-                {
-                  ...drag.current.c,
-                  cx: drag.current.c.cx - (e.clientX - drag.current.x) * k,
-                  cy: drag.current.c.cy - (e.clientY - drag.current.y) * k,
-                },
-                iw,
-                ih,
-              ),
-            );
+            if (!drag.current || !fingers.current.has(e.pointerId)) return;
+            fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            const d = drag.current, m = middle();
+            const h = d.gap && m.gap ? (d.c.h * d.gap) / m.gap : d.c.h;
+            const k = h / canvasRef.current!.clientHeight;
+            setCrop(clampCrop({ h, cx: d.c.cx - (m.x - d.x) * k, cy: d.c.cy - (m.y - d.y) * k }, iw, ih));
           }}
-          onPointerUp={() => (drag.current = null)}
-          onPointerCancel={() => (drag.current = null)}
+          onPointerUp={(e) => { fingers.current.delete(e.pointerId); grab(crop); }}
+          onPointerCancel={(e) => { fingers.current.delete(e.pointerId); grab(crop); }}
           aria-label="Aperçu de la photo recadrée. Faites glisser pour ajuster."
         />
         {/* Repères : ovale du visage et coins de coupe */}

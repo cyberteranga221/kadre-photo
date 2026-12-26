@@ -12,3 +12,8 @@ export function Logo({ invert = false }: { invert?: boolean }) {
     </svg>
   );
 }
+
+/** Le symbole seul. */
+export function Mark({ className = "h-9 w-auto fill-brand" }: { className?: string }) {
+  return <svg viewBox="11 5 42 54" aria-hidden="true" className={className}><path d={MARK} /></svg>;
+}

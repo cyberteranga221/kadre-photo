@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { CropResult } from "./PhotoCropper";
-import { ICamera, ICheck, ICopy, IExternal, IImage } from "./Icons";
+import { IArrowLeft, IArrowRight, ICamera, ICheck, ICopy, IExternal, IImage } from "./Icons";
+import Camera from "./Camera";
 
 const PhotoCropper = dynamic(() => import("./PhotoCropper"), {
   ssr: false,
@@ -11,7 +12,7 @@ const PhotoCropper = dynamic(() => import("./PhotoCropper"), {
 });
 
 type Props = {
-  school: { slug: string; name: string; /** 0 si l'école encaisse */ price: number; online: boolean };
+  school: { slug: string; name: string; copies: number; /** 0 si l'école encaisse */ price: number; online: boolean };
   wave: { number: string; name: string; link: string } | null;
   /** Photo urgente : commande directe, avec livraison ou retrait. */
   express?: { price: number; pickup: string; zones: { name: string; fee: number }[] };
@@ -20,8 +21,19 @@ type Errors = Record<string, string>;
 
 const fcfa = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " FCFA";
 const NAME_RE = /^[\p{L}][\p{L} '’.-]*$/u;
-// Ordre des champs à l'écran : on amène l'élève au premier qui pose problème.
-const ORDER = ["first_name", "last_name", "phone", "photo", "zone", "address", "receipt", "wave_txn", "consent"];
+type Step = "photo" | "infos" | "livraison" | "paiement" | "envoi";
+const TITLES: Record<Step, [string, string]> = { // titre court, question posée
+  photo: ["Photo", "Votre photo"],
+  infos: ["Vous", "Vos informations"],
+  livraison: ["Livraison", "Comment recevoir vos photos\u00a0?"],
+  paiement: ["Paiement", "Votre paiement Wave"],
+  envoi: ["Envoi", "Tout est bon\u00a0?"],
+};
+// Champs de chaque étape, dans l'ordre de l'écran : on amène la personne au premier qui pose problème.
+const FIELDS: Record<Step, string[]> = {
+  photo: ["photo"], infos: ["first_name", "last_name", "phone"], livraison: ["zone", "address"], paiement: ["receipt", "wave_txn"], envoi: ["consent"],
+};
+const DRAFT = "sp-infos";
 
 async function shrinkImage(file: File, max = 1400, quality = 0.8): Promise<Blob> {
   const url = URL.createObjectURL(file);
@@ -71,6 +83,14 @@ function upload(fd: FormData, onProgress: (p: number) => void): Promise<{ status
 }
 
 export default function StudentForm({ school, wave, express }: Props) {
+  const steps: Step[] = ["photo", "infos", ...(express ? ["livraison" as const] : []), ...(school.online ? ["paiement" as const] : []), "envoi"];
+  const [at, setAt] = useState(0);
+  const [back, setBack] = useState(false); // sens de l'animation
+  const step = steps[at];
+  const top = useRef<HTMLDivElement>(null);
+  const focus = useRef<string | null>(null);
+  const [camera, setCamera] = useState(false);
+  const [noCam, setNoCam] = useState(false);
   const [info, setInfo] = useState({ first_name: "", last_name: "", phone: "" });
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [crop, setCrop] = useState<CropResult | null>(null);
@@ -88,11 +108,50 @@ export default function StudentForm({ school, wave, express }: Props) {
   const [copied, setCopied] = useState(false);
   const honeypot = useRef<HTMLInputElement>(null);
   const receiptUrl = useObjectUrl(receipt);
+  const photoUrl = useObjectUrl(crop?.blob ?? null);
   const price = school.price + (express?.zones.find((z) => z.name === zone)?.fee ?? 0);
 
   useEffect(() => {
+    // Photo choisie avant que la page soit prête (connexion lente) : on la récupère.
+    const early = (document.getElementById("photo") as HTMLInputElement | null)?.files?.[0];
+    if (early) setPhotoFile(early);
     import("./PhotoCropper").then((m) => m.preloadDetector());
+    // Le téléphone peut recharger la page pendant le paiement dans Wave : on garde le texte déjà saisi.
+    try { const d = JSON.parse(sessionStorage.getItem(DRAFT) || "null"); if (d) setInfo((i) => ({ ...i, ...d })); } catch {}
   }, []);
+
+  // Le bouton retour du téléphone revient à l'étape précédente, sans quitter la page.
+  useEffect(() => {
+    const f = (e: PopStateEvent) => {
+      const to = Number(e.state?.step ?? 0);
+      setAt((x) => { setBack(to < x); return to; });
+    };
+    window.addEventListener("popstate", f);
+    return () => window.removeEventListener("popstate", f);
+  }, []);
+
+  // Nouvelle étape : on remonte en haut du formulaire, sauf si un champ à corriger va être affiché.
+  useEffect(() => {
+    const y = top.current?.getBoundingClientRect().top ?? 0;
+    if (y < 80 && !focus.current) window.scrollBy({ top: y - 90, behavior: "smooth" });
+  }, [at]);
+
+  useEffect(() => {
+    if (focus.current) {
+      const el = document.getElementById(focus.current);
+      focus.current = null;
+      el?.focus({ preventScroll: true });
+      (el?.closest("[data-field]") ?? el)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [at, errors]);
+
+  function goTo(i: number) {
+    setMsg("");
+    if (i < at) return window.history.go(i - at);
+    setBack(false);
+    for (let k = at + 1; k <= i; k++) window.history.pushState({ step: k }, "");
+    setAt(i);
+  }
 
   function validate(): Errors {
     const e: Errors = {};
@@ -117,13 +176,12 @@ export default function StudentForm({ school, wave, express }: Props) {
     return e;
   }
 
+  /** Affiche les erreurs et ouvre la première étape concernée. */
   function show(e: Errors) {
+    const i = steps.findIndex((x) => FIELDS[x].some((k) => e[k]));
+    if (i >= 0) focus.current = FIELDS[steps[i]].find((k) => e[k])!;
     setErrors(e);
-    const first = ORDER.find((k) => e[k]);
-    if (!first) return;
-    const el = document.getElementById(first);
-    el?.focus({ preventScroll: true });
-    (el?.closest("[data-field]") ?? el)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (i >= 0 && i !== at) goTo(i);
   }
 
   const clear = (k: string) => setErrors((e) => (e[k] ? { ...e, [k]: "" } : e));
@@ -132,8 +190,14 @@ export default function StudentForm({ school, wave, express }: Props) {
     ev.preventDefault();
     if (busy) return;
     const e = validate();
-    show(e);
-    if (Object.keys(e).length) return;
+    if (step !== "envoi") {
+      const mine = Object.fromEntries(Object.entries(e).filter(([k]) => FIELDS[step].includes(k)));
+      if (Object.keys(mine).length) return show(mine);
+      setErrors({});
+      if (step === "infos") try { sessionStorage.setItem(DRAFT, JSON.stringify(info)); } catch {}
+      return goTo(at + 1);
+    }
+    if (Object.keys(e).length) return show(e);
     setBusy(true);
     setMsg("");
     setProgress(0);
@@ -161,6 +225,7 @@ export default function StudentForm({ school, wave, express }: Props) {
         setMsg((data.error as string) || "Une erreur est survenue. Réessayez.");
         return;
       }
+      try { sessionStorage.removeItem(DRAFT); } catch {}
       setDone(data.ref as string);
       window.scrollTo({ top: 0 });
     } catch {
@@ -176,7 +241,7 @@ export default function StudentForm({ school, wave, express }: Props) {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  if (done) return <Success school={school} pickup={express ? (zone ? "" : express.pickup) : undefined} code={done} onCopy={() => copy(done)} copied={copied} />;
+  if (done) return <Success school={school} pickup={express ? (zone ? "" : express.pickup) : undefined} code={done} photo={photoUrl} onCopy={() => copy(done)} copied={copied} />;
 
   const err = (k: string) => (errors[k] ? <p id={`${k}-err`} className="err">{errors[k]}</p> : null);
   const inv = (k: string) => ({ "aria-invalid": errors[k] ? true : undefined, "aria-describedby": errors[k] ? `${k}-err` : undefined });
@@ -187,13 +252,66 @@ export default function StudentForm({ school, wave, express }: Props) {
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => { setInfo({ ...info, [k]: e.target.value }); clear(k); },
     ...inv(k),
   });
-  const pick = (f: File) => { setPhotoFile(f); clear("photo"); };
+  const pick = (f: File) => { setPhotoFile(f); setCamera(false); clear("photo"); };
+  // Sans caméra dans le navigateur (ou refusée), le téléphone ouvre son propre appareil photo.
+  const native = () => { setCamera(false); document.getElementById("photo-native")?.click(); };
+  const shoot = () => (!noCam && navigator.mediaDevices ? setCamera(true) : native());
+  const pane = (x: Step) => ({ hidden: step !== x, className: step === x ? (back ? "step-prev" : at ? "step-next" : "") : undefined });
+  const head = (x: Step) => <h2 className="mb-5 text-2xl font-extrabold tracking-tight">{TITLES[x][1]}</h2>;
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-10">
-      <input ref={honeypot} type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+    <>
+      <div ref={top} className="mb-7">
+        <div className="flex gap-1.5" role="progressbar" aria-label="Étapes" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={at + 1} aria-valuetext={`Étape ${at + 1} sur ${steps.length}, ${TITLES[step][0]}`}>
+          {steps.map((x, i) => (
+            <span key={x} className="flex-1">
+              <span className="block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full origin-left rounded-full bg-brand transition-transform duration-500 ease-out" style={{ transform: `scaleX(${i <= at ? 1 : 0})` }} /></span>
+              <span className={`mt-2 block truncate text-center text-xs font-semibold transition-colors sm:text-sm ${i === at ? "text-brand" : i < at ? "text-ink" : "text-muted"}`}>{TITLES[x][0]}</span>
+            </span>
+          ))}
+        </div>
+      </div>
 
-      <Part title="Vos informations">
+      <form onSubmit={submit} noValidate>
+        <input ref={honeypot} type="text" name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+
+        <section {...pane("photo")}>
+          {head("photo")}
+          <div data-field>
+            {photoFile ? (
+              <>
+                <PhotoCropper file={photoFile} onChange={(r) => { setCrop(r); if (r) clear("photo"); }} />
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={shoot}><ICamera className="h-4 w-4" /> Reprendre</button>
+                  <label className="btn btn-ghost btn-sm focus-within:ring-3 focus-within:ring-brand/40"><IImage className="h-4 w-4" /> Changer de photo<FileInput id="photo" onFile={pick} /></label>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={`rounded-xl p-5 text-center transition-colors sm:p-7 ${errors.photo ? "bg-danger-50" : "bg-paper"}`}>
+                  <svg viewBox="0 0 35 45" className="mx-auto w-28 rounded-lg bg-brand text-white" aria-hidden="true">
+                    <path d="M3 8V3h5M32 8V3h-5M3 37v5h5M32 37v5h-5" fill="none" stroke="currentColor" strokeWidth=".8" strokeLinecap="round" />
+                    <circle cx="17.500" cy="18" r="6.200" fill="currentColor" /><path d="M6.500 38.500c.8-7.500 5-11 11-11s10.200 3.500 11 11z" fill="currentColor" />
+                  </svg>
+                  <div className="mx-auto mt-6 grid max-w-md gap-3 sm:grid-cols-2">
+                    <button type="button" onClick={shoot} className="btn btn-primary min-h-13"><ICamera /> Prendre une photo</button>
+                    <label className="btn btn-ghost min-h-13 focus-within:ring-3 focus-within:ring-brand/40"><IImage /> Choisir une photo<FileInput id="photo" onFile={pick} /></label>
+                  </div>
+                </div>
+                <ul className="mt-5 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                  {["Mur clair et uni derrière vous", "Visage de face, bien droit", "Lumière devant vous, sans ombre", "Sans lunettes de soleil ni casquette"].map((t) => (
+                    <li key={t} className="flex items-start gap-2"><ICheck className="mt-0.5 h-5 w-5 shrink-0 text-ok" />{t}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {noCam && !photoFile ? <p role="status" className="mt-4 rounded-lg bg-warn-50 p-3 font-semibold text-warn">La caméra n&apos;est pas accessible ici. Appuyez encore sur « Prendre une photo », ou choisissez une photo déjà prise.</p> : null}
+            {err("photo")}
+          </div>
+        </section>
+
+        <section {...pane("infos")}>
+          {head("infos")}
         <div className="grid gap-5 sm:grid-cols-2">
           <div data-field>
             <label className="label" htmlFor="first_name">Prénom</label>
@@ -211,39 +329,11 @@ export default function StudentForm({ school, wave, express }: Props) {
             {err("phone")}
           </div>
         </div>
-      </Part>
+        </section>
 
-      <Part title="Votre photo">
-        <div data-field>
-          {photoFile ? (
-            <>
-              <PhotoCropper file={photoFile} onChange={(r) => { setCrop(r); if (r) clear("photo"); }} />
-              <label className="btn btn-ghost btn-sm mt-4 focus-within:ring-3 focus-within:ring-brand/40">
-                <IImage className="h-4 w-4" /> Changer de photo
-                <FileInput id="photo" onFile={pick} />
-              </label>
-            </>
-          ) : (
-            <label className={`flex items-center gap-5 rounded-lg border-2 border-dashed p-4 transition-colors hover:border-brand hover:bg-brand-50 focus-within:border-brand sm:p-5 ${errors.photo ? "border-danger bg-danger-50" : "border-[#aab1c2] bg-paper"}`}>
-              <span className="grid aspect-[35/45] w-24 shrink-0 place-items-center rounded bg-brand text-white"><ICamera className="h-9 w-9" /></span>
-              <span>
-                <b className="block text-lg">Prendre ou choisir une photo</b>
-                <span className="mt-1 block text-muted">Le cadrage au format 3,5 × 4,5 cm se fait ensuite.</span>
-              </span>
-              <FileInput id="photo" onFile={pick} />
-            </label>
-          )}
-          {err("photo")}
-          <ul className="mt-5 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-            {["Mur clair et uni derrière vous", "Visage de face, bien droit", "Lumière devant vous, sans ombre", "Sans lunettes de soleil ni casquette"].map((t) => (
-              <li key={t} className="flex items-start gap-2"><ICheck className="mt-0.5 h-5 w-5 shrink-0 text-ok" />{t}</li>
-            ))}
-          </ul>
-        </div>
-      </Part>
-
-      {express ? (
-        <Part title="Livraison">
+        {express ? (
+          <section {...pane("livraison")}>
+            {head("livraison")}
           <div data-field>
             <div id="zone" tabIndex={-1} role="radiogroup" aria-label="Comment recevoir vos photos" className="divide-y divide-line rounded-lg border border-line outline-none" {...inv("zone")}>
               {[...express.zones.map((z) => ({ v: z.name, t: z.name, d: "Livraison", p: z.fee })), ...(express.pickup ? [{ v: "", t: "Je viens les retirer", d: express.pickup, p: 0 }] : [])].map((o) => (
@@ -264,11 +354,12 @@ export default function StudentForm({ school, wave, express }: Props) {
               {err("address")}
             </div>
           ) : null}
-        </Part>
-      ) : null}
+          </section>
+        ) : null}
 
-      {school.online && wave ? (
-        <Part title="Votre paiement Wave">
+        {school.online && wave ? (
+          <section {...pane("paiement")}>
+            {head("paiement")}
           <div className="rounded-lg border border-line bg-paper p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -319,33 +410,55 @@ export default function StudentForm({ school, wave, express }: Props) {
               <p className="mt-2 text-sm text-muted">Il est écrit en bas du reçu, dans Wave.</p>
             </div>
           </div>
-        </Part>
-      ) : null}
+          </section>
+        ) : null}
 
-      <div className="border-t border-line pt-6">
-        <div data-field>
-          <label className="flex cursor-pointer items-start gap-3">
-            <input id="consent" type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-brand" checked={consent}
-              onChange={(e) => { setConsent(e.target.checked); clear("consent"); }} {...inv("consent")} />
-            <span>J&apos;accepte que ma photo soit utilisée uniquement pour imprimer{express ? " et me remettre" : ""} mes photos d&apos;identité.</span>
-          </label>
-          {err("consent")}
-        </div>
+        <section {...pane("envoi")}>
+          {head("envoi")}
+          <div className="flex gap-4 rounded-xl bg-paper p-4 sm:gap-5 sm:p-5">
+            {photoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photoUrl} alt="Votre photo cadrée" className="aspect-[35/45] w-24 shrink-0 self-start rounded object-cover ring-1 ring-ink/15 sm:w-36" />
+            ) : null}
+            <dl className="min-w-0 flex-1 space-y-2.5">
+              {([
+                ["Nom", `${info.first_name} ${info.last_name}`, "infos"],
+                ["Téléphone", info.phone, "infos"],
+                express ? ["Réception", zone ? `${zone}, ${address}` : `Retrait, ${express.pickup}`, "livraison"] : ["École", school.name, null],
+                ...(school.online ? [["Payé par Wave", fcfa(price), "paiement"]] : []),
+              ] as [string, string, Step | null][]).map(([k, v, to]) => (
+                <div key={k}>
+                  <dt className="flex items-center justify-between gap-3 text-sm text-muted">{k}
+                  {to ? <button type="button" onClick={() => goTo(steps.indexOf(to))} aria-label={`Modifier : ${k}`} className="-mr-1 shrink-0 rounded px-1 py-1 text-sm font-semibold text-brand hover:underline">Modifier</button> : null}</dt>
+                  <dd className="break-words font-bold">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div data-field className="mt-6">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input id="consent" type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-brand" checked={consent}
+                onChange={(e) => { setConsent(e.target.checked); clear("consent"); }} {...inv("consent")} />
+              <span>J&apos;accepte que ma photo soit utilisée uniquement pour imprimer{express ? " et me remettre" : ""} mes photos d&apos;identité.</span>
+            </label>
+            {err("consent")}
+          </div>
+        </section>
+
         {msg ? <p role="alert" className="mt-5 rounded-lg bg-danger-50 p-4 font-semibold text-danger">{msg}</p> : null}
-        <button disabled={busy} className="btn btn-primary mt-6 min-h-14 w-full text-lg">
-          {busy ? <><span className="spinner" /> {progress < 1 ? `Envoi en cours, ${Math.round(progress * 100)} %` : "Enregistrement"}</> : "Envoyer ma photo"}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function Part({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h2 className="mb-5 text-xl font-extrabold tracking-tight">{title}</h2>
-      {children}
-    </section>
+        <div className="sticky bottom-0 z-10 -mx-5 mt-8 flex gap-3 border-t border-line bg-white px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:px-0 sm:pb-0">
+          {at ? <button type="button" onClick={() => goTo(at - 1)} disabled={busy} className="btn btn-ghost min-h-13" aria-label="Étape précédente"><IArrowLeft /><span className="max-sm:sr-only">Retour</span></button> : null}
+          <button disabled={busy} className="btn btn-primary relative min-h-13 flex-1 overflow-hidden text-lg">
+            {busy ? <span className="absolute inset-y-0 left-0 bg-white/20 transition-[width] duration-300" style={{ width: `${progress * 100}%` }} /> : null}
+            <span className="relative inline-flex items-center gap-2">
+              {busy ? <><span className="spinner" /> {progress < 1 ? `Envoi en cours, ${Math.round(progress * 100)} %` : "Enregistrement"}</> : step === "envoi" ? "Envoyer ma photo" : <>Continuer <IArrowRight /></>}
+            </span>
+          </button>
+        </div>
+      </form>
+      <input id="photo-native" type="file" accept="image/*" capture="user" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ""; }} />
+      {camera ? <Camera onShot={pick} onClose={() => setCamera(false)} onFail={() => { setNoCam(true); native(); }} /> : null}
+    </>
   );
 }
 
@@ -359,29 +472,42 @@ function FileInput({ id, onFile }: { id: string; onFile: (f: File) => void }) {
   );
 }
 
-function Success({ school, pickup, code, onCopy, copied }: { school: Props["school"]; /** photo urgente : adresse de retrait, vide si livraison */ pickup?: string; code: string; onCopy: () => void; copied: boolean }) {
+function Success({ school, pickup, code, photo, onCopy, copied }: { school: Props["school"]; /** photo urgente : adresse de retrait, vide si livraison */ pickup?: string; code: string; photo: string; onCopy: () => void; copied: boolean }) {
   return (
-    <div className="animate-fade" role="status">
-      <span className="grid h-14 w-14 place-items-center rounded-full bg-ok text-white"><ICheck className="h-7 w-7" /></span>
-      <h2 className="mt-5 text-3xl font-extrabold tracking-tight">Demande envoyée</h2>
-      <p className="mt-2 text-lg text-muted">
+    <div role="status" className="text-center">
+      {/* Les tirages sortent d'une fente, avec la vraie photo de la personne. */}
+      <div aria-hidden="true" className="mx-auto max-w-xs">
+        <div className="relative z-10 h-3 rounded-full bg-ink" />
+        <div className="-mt-1.5 overflow-hidden px-5 pb-4">
+          <div className="eject flex justify-center gap-2 bg-white p-3 shadow-[0_0_0_1px_var(--color-line),0_12px_24px_-10px_rgb(17_24_43/.35)]">
+            {Array.from({ length: Math.min(4, school.copies) }).map((_, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={i} src={photo} alt="" className="aspect-[35/45] min-w-0 max-w-24 flex-1 object-cover" />
+            ))}
+          </div>
+        </div>
+      </div>
+      <h2 className="mt-4 flex items-center justify-center gap-3 text-3xl font-extrabold tracking-tight">
+        <span className="pop grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ok text-white"><ICheck /></span> Demande envoyée
+      </h2>
+      <p className="mx-auto mt-3 max-w-md text-lg text-muted">
         Votre photo va être contrôlée puis imprimée.{" "}
         {pickup === undefined ? `Vous récupérerez vos tirages auprès de votre école, ${school.name}.`
           : pickup ? `Nous vous appelons dès qu'elle est prête. Retrait : ${pickup}.` : "Gardez votre téléphone allumé, nous vous appelons pour la livraison."}
       </p>
-      <div className="mt-8 rounded-lg border border-line bg-paper p-5">
-        <div className="text-sm font-semibold text-muted">Votre code de suivi</div>
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-          <span data-ref className="select-all whitespace-nowrap text-3xl font-extrabold tracking-wide tabular-nums">{code}</span>
+      <div className="mt-7 rounded-xl bg-brand-50 p-5">
+        <div className="font-semibold text-muted">Votre code de suivi</div>
+        <div className="mt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <span data-ref className="select-all whitespace-nowrap text-4xl font-extrabold tracking-wide tabular-nums text-brand">{code}</span>
           <button type="button" onClick={onCopy} className="btn btn-ghost btn-sm">
             {copied ? <><ICheck className="h-4 w-4" /> Copié</> : <><ICopy className="h-4 w-4" /> Copier</>}
           </button>
         </div>
         <p className="mt-3 text-sm text-muted">Faites une capture de cet écran pour garder votre code.</p>
       </div>
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-        <a href={`/suivi?code=${code}`} className="btn btn-primary">Suivre ma demande</a>
-        <button type="button" className="btn btn-ghost" onClick={() => location.reload()}>Envoyer une autre photo</button>
+      <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+        <a href={`/suivi?code=${code}`} className="btn btn-primary min-h-12">Suivre ma demande</a>
+        <button type="button" className="btn btn-ghost min-h-12" onClick={() => location.reload()}>Envoyer une autre photo</button>
       </div>
     </div>
   );

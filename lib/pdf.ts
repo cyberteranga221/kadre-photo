@@ -2,21 +2,16 @@ import "server-only";
 import sharp from "sharp";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { sql } from "./db";
+import { COLS, PER_SHEET as PER, ROWS, URGENT, arrange } from "./sheet";
 
 const MM = 72 / 25.4;
 const PAGE_W = 210 * MM, PAGE_H = 297 * MM;
-const W = 35, H = 45, COLS = 5, ROWS = 6, GX = 3, GY = 2;
+const W = 35, H = 45, GX = 3, GY = 2;
 const MX = (210 - COLS * W - (COLS - 1) * GX) / 2;
 const MY = (297 - ROWS * H - (ROWS - 1) * GY) / 2;
-const PER = COLS * ROWS;
 const PX_W = 551, PX_H = 709; // 400 dpi
 
-/** Groupe des commandes de particuliers. */
-export const URGENT = "Photos urgentes";
-
 export type PdfRow = { /** livraison ou retrait, pour une photo urgente */ deliver: string | null; id: string; first_name: string; last_name: string; school: string; photo_id: string; ref: string; copies: number };
-
-type Tile = { kind: "label"; text: string; count: number } | { kind: "photo"; row: PdfRow };
 
 /** Éclaire légèrement une photo sous-exposée (toute l'image, jamais le visage seul). */
 async function prepare(bytes: Buffer) {
@@ -59,19 +54,10 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const reg = await doc.embedFont(StandardFonts.Helvetica);
 
-  // Ordre : école, nom, prénom
-  const groups = new Map<string, PdfRow[]>();
-  for (const x of rows) {
-    const r = { ...x, first_name: plain(x.first_name), last_name: plain(x.last_name), school: plain(x.school), deliver: x.deliver && plain(x.deliver) };
-    if (!groups.has(r.school)) groups.set(r.school, []);
-    groups.get(r.school)!.push(r);
-  }
-  const tiles: Tile[] = [];
-  for (const [cls, list] of [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], "fr"))) {
-    list.sort((a, b) => a.last_name.localeCompare(b.last_name, "fr") || a.first_name.localeCompare(b.first_name, "fr"));
-    if (opts.labels && cls && groups.size > 1) tiles.push({ kind: "label", text: cls, count: list.length });
-    for (const r of list) for (let c = 0; c < Math.max(1, r.copies); c++) tiles.push({ kind: "photo", row: r });
-  }
+  const tiles = arrange(
+    rows.map((x) => ({ ...x, first_name: plain(x.first_name), last_name: plain(x.last_name), school: plain(x.school), deliver: x.deliver && plain(x.deliver) })),
+    opts.labels,
+  );
 
   // Chargement des photos par lots
   const ids = [...new Set(rows.map((r) => r.photo_id))];

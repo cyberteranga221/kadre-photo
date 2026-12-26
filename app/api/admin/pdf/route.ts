@@ -1,7 +1,8 @@
 import { sql } from "@/lib/db";
 import { isAdmin } from "@/lib/session";
 import { json, sameOrigin } from "@/lib/security";
-import { URGENT, buildPdf, type PdfRow } from "@/lib/pdf";
+import { buildPdf, type PdfRow } from "@/lib/pdf";
+import { URGENT } from "@/lib/sheet";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
