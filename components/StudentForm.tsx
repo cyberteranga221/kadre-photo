@@ -13,21 +13,22 @@ const PhotoCropper = dynamic(() => import("./PhotoCropper"), {
 });
 
 type Offer = { copies: number; price: number };
-type Props = { settings: { offers: Offer[]; waveNumber: string; waveName: string; waveLink: string } };
+type Props = { settings: { online: boolean; offers: Offer[]; waveNumber: string; waveName: string; waveLink: string } };
 type Errors = Record<string, string>;
 
 const fcfa = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " FCFA";
 const NAME_RE = /^[\p{L}][\p{L} '’.-]*$/u;
 
-const STEPS = [
-  { t: "Tes infos", I: IUser },
-  { t: "Ta photo", I: ICamera },
-  { t: "Paiement", I: IWallet },
-  { t: "Envoi", I: ICheckCircle },
-] as const;
+type StepId = "info" | "photo" | "pay" | "send";
+const ALL_STEPS: { id: StepId; t: string; I: typeof IUser }[] = [
+  { id: "info", t: "Tes infos", I: IUser },
+  { id: "photo", t: "Ta photo", I: ICamera },
+  { id: "pay", t: "Paiement", I: IWallet },
+  { id: "send", t: "Envoi", I: ICheckCircle },
+];
 
-const FIELD_STEP: Record<string, number> = {
-  copies: 0, first_name: 0, last_name: 0, phone: 0, photo: 1, receipt: 2, wave_txn: 2, consent: 3,
+const FIELD_STEP: Record<string, StepId> = {
+  copies: "info", first_name: "info", last_name: "info", phone: "info", photo: "photo", receipt: "pay", wave_txn: "pay", consent: "send",
 };
 
 async function shrinkImage(file: File, max = 1400, quality = 0.8): Promise<Blob> {
@@ -78,10 +79,15 @@ function upload(fd: FormData, onProgress: (p: number) => void): Promise<{ status
 }
 
 export default function StudentForm({ settings }: Props) {
-  const offers = settings.offers;
+  const { offers, online } = settings;
+  // Déjà payé en espèces : l'étape « Paiement » disparaît.
+  const steps = useMemo(() => ALL_STEPS.filter((x) => online || x.id !== "pay"), [online]);
+  const last = steps.length - 1;
   const [copies, setCopies] = useState(offers[offers.length - 1]?.copies ?? 1);
   const price = offers.find((o) => o.copies === copies)?.price ?? 0;
   const [step, setStep] = useState(0);
+  const cur = steps[step].id;
+  const stepOf = (id: StepId) => steps.findIndex((x) => x.id === id);
   const [dir, setDir] = useState<"f" | "b">("f");
   const [info, setInfo] = useState({ first_name: "", last_name: "", phone: "" });
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -106,9 +112,9 @@ export default function StudentForm({ settings }: Props) {
     import("./PhotoCropper").then((m) => m.preloadDetector());
   }, []);
 
-  function validate(s: number): Errors {
+  function validate(s: StepId): Errors {
     const e: Errors = {};
-    if (s === 0) {
+    if (s === "info") {
       for (const k of ["first_name", "last_name"] as const) {
         const v = info[k].trim();
         if (!v) e[k] = "Champ obligatoire";
@@ -118,19 +124,19 @@ export default function StudentForm({ settings }: Props) {
       if (!p) e.phone = "Champ obligatoire";
       else if (!/^\+?\d{9,15}$/.test(p)) e.phone = "Numéro invalide";
     }
-    if (s === 1 && !crop) e.photo = photoFile ? "Patiente, la photo se prépare…" : "Ajoute ta photo";
-    if (s === 2) {
+    if (s === "photo" && !crop) e.photo = photoFile ? "Patiente, la photo se prépare…" : "Ajoute ta photo";
+    if (s === "pay") {
       if (!receipt) e.receipt = "Ajoute la capture du reçu";
       if (txn.trim().length < 4) e.wave_txn = "Identifiant trop court";
     }
-    if (s === 3 && !consent) e.consent = "Coche la case pour continuer";
+    if (s === "send" && !consent) e.consent = "Coche la case pour continuer";
     return e;
   }
 
   const scrollTop = () => rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   function next() {
-    const e = validate(step);
+    const e = validate(cur);
     setErrors(e);
     if (Object.keys(e).length) {
       setShake((n) => n + 1);
@@ -148,7 +154,7 @@ export default function StudentForm({ settings }: Props) {
   }
 
   async function submit() {
-    const e = validate(3);
+    const e = validate("send");
     setErrors(e);
     if (Object.keys(e).length) return setShake((n) => n + 1);
     setBusy(true);
@@ -159,20 +165,22 @@ export default function StudentForm({ settings }: Props) {
       fd.set("first_name", info.first_name);
       fd.set("last_name", info.last_name);
       fd.set("phone", info.phone);
-      fd.set("wave_txn", txn);
       fd.set("copies", String(copies));
       fd.set("consent", "on");
       fd.set("website", honeypot.current?.value || "");
       fd.set("photo", crop!.blob, "photo.jpg");
       fd.set("face_detected", crop!.face ? "1" : "0");
-      fd.set("receipt", await shrinkImage(receipt!), "recu.jpg");
+      if (online) {
+        fd.set("wave_txn", txn);
+        fd.set("receipt", await shrinkImage(receipt!), "recu.jpg");
+      }
       const { status, data } = await upload(fd, setProgress);
       if (status < 200 || status >= 300) {
         const fields = (data.fields as Errors) || {};
         setErrors(fields);
         setMsg((data.error as string) || "Une erreur est survenue.");
-        const first = Object.keys(fields).map((k) => FIELD_STEP[k]).filter((x) => x !== undefined).sort()[0];
-        if (first !== undefined && first < 3) goTo(first);
+        const first = Object.keys(fields).map((k) => (FIELD_STEP[k] ? stepOf(FIELD_STEP[k]) : -1)).filter((x) => x >= 0).sort((a, b) => a - b)[0];
+        if (first !== undefined && first < last) goTo(first);
         return;
       }
       setDone(data.ref as string);
@@ -190,7 +198,7 @@ export default function StudentForm({ settings }: Props) {
     setTimeout(() => setCopied(""), 1500);
   };
 
-  if (done) return <Success code={done} onCopy={() => copy("ref", done)} copied={copied === "ref"} />;
+  if (done) return <Success online={online} code={done} onCopy={() => copy("ref", done)} copied={copied === "ref"} />;
 
   const err = (k: string) => (errors[k] ? <p className="err animate-fade">{errors[k]}</p> : null);
   const inv = (k: string) => (errors[k] ? true : undefined);
@@ -202,16 +210,16 @@ export default function StudentForm({ settings }: Props) {
       {/* ---------- Progression ---------- */}
       <div className="border-b border-line bg-gradient-to-b from-paper/60 to-white px-5 pb-5 pt-6 sm:px-8">
         <div className="flex items-center justify-between text-xs font-semibold text-muted">
-          <span>Étape {step + 1} sur {STEPS.length}</span>
-          <span className="rounded-full bg-brand-50 px-2.5 py-1 font-bold text-brand">{fcfa(price)}</span>
+          <span>Étape {step + 1} sur {steps.length}</span>
+          <span className="rounded-full bg-brand-50 px-2.5 py-1 font-bold text-brand">{online ? fcfa(price) : "Déjà payé"}</span>
         </div>
-        <ol className="relative mt-4 grid grid-cols-4">
-          <div className="absolute left-[12.5%] right-[12.5%] top-5 h-1 rounded-full bg-line" />
+        <ol className={`relative mt-4 grid ${online ? "grid-cols-4" : "grid-cols-3"}`}>
+          <div className="absolute top-5 h-1 rounded-full bg-line" style={{ left: `${50 / steps.length}%`, right: `${50 / steps.length}%` }} />
           <div
-            className="absolute left-[12.5%] top-5 h-1 rounded-full bg-gradient-to-r from-brand to-mint transition-all duration-500 ease-out"
-            style={{ width: `${(step / (STEPS.length - 1)) * 75}%` }}
+            className="absolute top-5 h-1 rounded-full bg-gradient-to-r from-brand to-mint transition-all duration-500 ease-out"
+            style={{ left: `${50 / steps.length}%`, width: `${(step / steps.length) * 100}%` }}
           />
-          {STEPS.map(({ t, I }, i) => {
+          {steps.map(({ t, I }, i) => {
             const state = i < step ? "done" : i === step ? "now" : "todo";
             return (
               <li key={t} className="relative flex flex-col items-center gap-2">
@@ -239,11 +247,11 @@ export default function StudentForm({ settings }: Props) {
 
       {/* ---------- Contenu ---------- */}
       <div key={step} className={`min-h-[320px] px-5 py-7 sm:px-8 ${dir === "f" ? "animate-step" : "animate-step-back"}`}>
-        {step === 0 ? (
+        {cur === "info" ? (
           <div>
             {offers.length > 1 ? (
             <>
-            <StepTitle title="Choisis ta formule" sub="Photos d'identité 3,5 × 4,5 cm, prêtes à découper." />
+            <StepTitle title={online ? "Choisis ta formule" : "Quelle formule as-tu payée ?"} sub="Photos d'identité 3,5 × 4,5 cm, prêtes à découper." />
             <div role="radiogroup" className="mb-7 grid grid-cols-2 gap-3">
               {offers.map((o) => {
                 const on = o.copies === copies;
@@ -276,7 +284,7 @@ export default function StudentForm({ settings }: Props) {
               </div>
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-white/70">{copies} photos d&apos;identité 3,5 × 4,5 cm</div>
-                <div className="whitespace-nowrap text-2xl font-black tracking-tight">{fcfa(price)}</div>
+                <div className="whitespace-nowrap text-2xl font-black tracking-tight">{online ? fcfa(price) : "Déjà payé ✓"}</div>
               </div>
             </div>
             <StepTitle title="Faisons connaissance" sub="Ton nom sera écrit sous tes photos pour la distribution." />
@@ -307,7 +315,7 @@ export default function StudentForm({ settings }: Props) {
           </div>
         ) : null}
 
-        {step === 1 ? (
+        {cur === "photo" ? (
           <div>
             <StepTitle title="Ta plus belle photo" sub="On détecte ton visage et on cadre automatiquement au format 3,5 × 4,5 cm." />
             {photoFile ? (
@@ -340,7 +348,7 @@ export default function StudentForm({ settings }: Props) {
           </div>
         ) : null}
 
-        {step === 2 ? (
+        {cur === "pay" ? (
           <div>
             <StepTitle title="Paiement Wave" sub="Paie, puis reviens ici avec la capture du reçu." />
             <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1dc8ff] via-[#12b3f0] to-[#0b8fd1] p-5 text-[#04263a] shadow-xl shadow-[#1dc8ff]/25 sm:p-6">
@@ -417,7 +425,7 @@ export default function StudentForm({ settings }: Props) {
           </div>
         ) : null}
 
-        {step === 3 ? (
+        {cur === "send" ? (
           <div>
             <StepTitle title="Tout est prêt ?" sub="Vérifie une dernière fois, puis envoie." />
             <div className="grid gap-4 sm:grid-cols-[150px_1fr]">
@@ -426,20 +434,22 @@ export default function StudentForm({ settings }: Props) {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={cropUrl} alt="Ta photo" className="aspect-[35/45] w-full rounded-2xl object-cover shadow-xl ring-4 ring-white" />
                 ) : null}
-                <button type="button" onClick={() => goTo(1)} className="absolute -bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white px-3 py-1 text-xs font-bold text-brand shadow-md">Modifier</button>
+                <button type="button" onClick={() => goTo(stepOf("photo"))} className="absolute -bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white px-3 py-1 text-xs font-bold text-brand shadow-md">Modifier</button>
               </div>
               <dl className="divide-y divide-line rounded-2xl bg-paper/70 px-4 text-sm">
                 <Row k="Formule" v={`${copies} photo${copies > 1 ? "s" : ""}`} onEdit={() => goTo(0)} />
                 <Row k="Nom" v={`${info.first_name} ${info.last_name.toUpperCase()}`} onEdit={() => goTo(0)} />
                 <Row k="Téléphone" v={info.phone} onEdit={() => goTo(0)} />
-                <Row k="Transaction" v={<span className="font-mono">{txn}</span>} onEdit={() => goTo(2)} />
+                {online ? (<>
+                <Row k="Transaction" v={<span className="font-mono">{txn}</span>} onEdit={() => goTo(stepOf("pay"))} />
                 <Row k="Reçu" v={receiptUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={receiptUrl} alt="" className="h-10 w-8 rounded-md object-cover ring-1 ring-line" />
-                ) : "—"} onEdit={() => goTo(2)} />
+                ) : "—"} onEdit={() => goTo(stepOf("pay"))} />
+                </>) : null}
                 <div className="flex items-center justify-between py-3">
-                  <dt className="font-bold">Total</dt>
-                  <dd className="text-lg font-black text-brand">{fcfa(price)}</dd>
+                  <dt className="font-bold">{online ? "Total" : "Paiement"}</dt>
+                  <dd className="text-lg font-black text-brand">{online ? fcfa(price) : "Déjà payé"}</dd>
                 </div>
               </dl>
             </div>
@@ -466,7 +476,7 @@ export default function StudentForm({ settings }: Props) {
             <IArrowLeft className="h-5 w-5" />
           </button>
         ) : null}
-        {step < 3 ? (
+        {step < last ? (
           <button key={`n${shake}`} type="button" onClick={next} className={`btn btn-primary group flex-1 py-4 text-base ${shake ? "animate-[shake_.4s]" : ""}`}>
             Continuer <IArrowRight className="h-5 w-5 transition group-hover:translate-x-1" />
           </button>
@@ -479,7 +489,7 @@ export default function StudentForm({ settings }: Props) {
                 <span className="relative">{progress < 1 ? `Envoi… ${Math.round(progress * 100)} %` : "Finalisation…"}</span>
               </>
             ) : (
-              <>Envoyer ma demande · {fcfa(price)}</>
+              <>Envoyer{online ? ` · ${fcfa(price)}` : " ma photo"}</>
             )}
           </button>
         )}
@@ -519,7 +529,7 @@ function Row({ k, v, onEdit }: { k: string; v: React.ReactNode; onEdit: () => vo
   );
 }
 
-function Success({ code, onCopy, copied }: { code: string; onCopy: () => void; copied: boolean }) {
+function Success({ online, code, onCopy, copied }: { online: boolean; code: string; onCopy: () => void; copied: boolean }) {
   const confetti = useMemo(
     () =>
       Array.from({ length: 36 }, (_, i) => ({
@@ -543,7 +553,7 @@ function Success({ code, onCopy, copied }: { code: string; onCopy: () => void; c
           <path className="check-mark" d="M15 27l7 7 15-15" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <h2 className="animate-rise relative mt-5 text-3xl font-extrabold" style={{ animationDelay: ".5s" }}>Demande envoyée !</h2>
-        <p className="animate-rise relative mt-2 text-white/65" style={{ animationDelay: ".6s" }}>On vérifie ton paiement, puis on imprime ta photo.</p>
+        <p className="animate-rise relative mt-2 text-white/65" style={{ animationDelay: ".6s" }}>{online ? "On vérifie ton paiement" : "On vérifie ta demande"}, puis on imprime ta photo.</p>
       </div>
       <div className="p-6 text-center sm:p-8">
         <p className="text-sm font-semibold text-muted">Ton code de suivi</p>

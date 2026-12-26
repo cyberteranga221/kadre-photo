@@ -13,7 +13,8 @@ const fcfa = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " FCFA";
 
 export default async function Home() {
   const s = await getSettings();
-  const open = s.accepting && !!(s.wave_number || s.wave_link);
+  const online = s.online_payment;
+  const open = s.accepting && (!online || !!(s.wave_number || s.wave_link));
   const offers = [...(s.offers || [])].sort((a, b) => a.copies - b.copies);
   const minPrice = offers.length ? Math.min(...offers.map((o) => o.price)) : s.price_fcfa;
   const price = fcfa(minPrice);
@@ -43,35 +44,35 @@ export default async function Home() {
                 <span className="text-gradient">sans bouger.</span>
               </h1>
               <p className="animate-rise mt-5 max-w-md text-base text-white/65 sm:text-lg" style={{ animationDelay: ".16s" }}>
-                Un selfie, un paiement Wave, c&apos;est envoyé. On détecte ton visage, on cadre au format officiel et on imprime.
+                {online ? "Un selfie, un paiement Wave, c'est envoyé." : "Tu as déjà payé ? Un selfie et c'est envoyé."} On détecte ton visage, on cadre au format officiel et on imprime.
               </p>
               <div className="animate-rise mt-8 flex flex-wrap items-center gap-3" style={{ animationDelay: ".24s" }}>
                 {open ? (
                   <a href="#commande" className="btn btn-sun group px-6 py-4 text-base">
-                    Commander · {offers.length > 1 ? "dès " : ""}{price}
+                    {online ? <>Commander · {offers.length > 1 ? "dès " : ""}{price}</> : "Envoyer ma photo"}
                     <IArrowRight className="h-5 w-5 transition group-hover:translate-x-1" />
                   </a>
                 ) : null}
-                <span className="text-sm text-white/50">Moins de 2 minutes</span>
+                <span className="text-sm text-white/50">{online ? "Moins de 2 minutes" : "Moins d'une minute"}</span>
               </div>
               {offers.length ? (
                 <div className="animate-rise mt-6 flex flex-wrap gap-2" style={{ animationDelay: ".28s" }}>
                   {offers.map((o) => (
                     <span key={o.copies} className="inline-flex items-baseline gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 backdrop-blur">
                       <b className="text-white">{o.copies} photos</b>
-                      <span className="text-sm font-bold text-sun">{fcfa(o.price)}</span>
+                      {online ? <span className="text-sm font-bold text-sun">{fcfa(o.price)}</span> : null}
                     </span>
                   ))}
                 </div>
               ) : null}
               <ul className="animate-rise mt-10 flex flex-wrap gap-x-6 gap-y-3 text-sm text-white/70" style={{ animationDelay: ".32s" }}>
                 <li className="flex items-center gap-2"><ISparkle className="h-4 w-4 text-sun" /> Cadrage automatique</li>
-                <li className="flex items-center gap-2"><IBolt className="h-4 w-4 text-sun" /> Paiement Wave</li>
+                <li className="flex items-center gap-2"><IBolt className="h-4 w-4 text-sun" /> {online ? "Paiement Wave" : "Envoi rapide"}</li>
                 <li className="flex items-center gap-2"><IShield className="h-4 w-4 text-sun" /> Photos privées</li>
               </ul>
             </div>
             <div className="animate-rise" style={{ animationDelay: ".2s" }}>
-              <HeroVisual price={offers.length > 1 ? `dès ${price}` : price} />
+              <HeroVisual price={online ? (offers.length > 1 ? `dès ${price}` : price) : null} />
             </div>
           </div>
         </div>
@@ -88,6 +89,7 @@ export default async function Home() {
         {open ? (
           <StudentForm
             settings={{
+              online,
               offers,
               waveNumber: s.wave_number,
               waveName: s.wave_name,
@@ -114,7 +116,9 @@ export default async function Home() {
         <div className="mt-12 grid gap-4 md:grid-cols-3">
           {[
             { i: <ICamera className="h-6 w-6" />, t: "Prends ta photo", d: "Devant un mur clair, de face. L'appli trouve ton visage et la cadre au millimètre." },
-            { i: <IWallet className="h-6 w-6" />, t: "Paie avec Wave", d: `Choisis ta formule (${offers.map((o) => `${o.copies} photos : ${fcfa(o.price)}`).join(", ")}), paie avec Wave et joins la capture du reçu.` },
+            online
+              ? { i: <IWallet className="h-6 w-6" />, t: "Paie avec Wave", d: `Choisis ta formule (${offers.map((o) => `${o.copies} photos : ${fcfa(o.price)}`).join(", ")}), paie avec Wave et joins la capture du reçu.` }
+              : { i: <IBolt className="h-6 w-6" />, t: "Envoie ta demande", d: "Tu as déjà payé en espèces : vérifie tes infos et envoie. Rien à payer sur le site." },
             { i: <IPrinter className="h-6 w-6" />, t: "Récupère tes photos", d: "On vérifie, on imprime au format 3,5 × 4,5 cm. Tu suis tout avec ton code." },
           ].map((x, k) => (
             <Reveal key={x.t} delay={k * 120}>

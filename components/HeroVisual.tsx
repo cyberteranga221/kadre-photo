@@ -19,7 +19,7 @@ function Portrait({ tone = "a" }: { tone?: "a" | "b" | "c" }) {
   );
 }
 
-export default function HeroVisual({ price }: { price: string }) {
+export default function HeroVisual({ price }: { price: string | null }) {
   return (
     <div className="relative mx-auto h-[360px] w-full max-w-[380px] sm:h-[420px]">
       {/* Cartes arrière */}
@@ -49,10 +49,10 @@ export default function HeroVisual({ price }: { price: string }) {
 
       {/* Puces flottantes */}
       <div className="animate-float-slower absolute bottom-6 left-0 flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/10 p-2.5 pr-4 text-white backdrop-blur-xl">
-        <span className="grid h-9 w-9 place-items-center rounded-xl bg-wave text-sm font-black text-[#06283d]">W</span>
+        <span className={`grid h-9 w-9 place-items-center rounded-xl text-sm font-black ${price ? "bg-wave text-[#06283d]" : "bg-brand text-white"}`}>{price ? "W" : "✓"}</span>
         <div className="leading-tight">
-          <div className="text-[11px] text-white/60">Paiement Wave</div>
-          <div className="text-sm font-bold">{price} ✓</div>
+          <div className="text-[11px] text-white/60">{price ? "Paiement Wave" : "Paiement"}</div>
+          <div className="text-sm font-bold">{price ? `${price} ✓` : "Déjà réglé"}</div>
         </div>
       </div>
       <div className="animate-float-slow absolute bottom-0 right-0 flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/10 p-2.5 pr-4 text-white backdrop-blur-xl">

@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 const schema = z.object({
   school_name: z.string().trim().min(1).max(80),
   price_fcfa: z.coerce.number().int().min(0).max(100000),
+  online_payment: z.boolean(),
   wave_number: z.string().trim().max(30),
   wave_name: z.string().trim().max(60),
   wave_link: z.union([z.literal(""), z.string().trim().max(300).regex(/^https:\/\/pay\.wave\.com\//, "Lien Wave invalide")]),
@@ -37,7 +38,7 @@ export async function PUT(req: Request) {
     return json({ error: "Deux formules ont le même nombre de photos." }, 422);
   const minPrice = Math.min(...offers.map((o) => o.price));
   await sql`update kadre.settings set school_name = ${s.school_name}, price_fcfa = ${minPrice}, offers = ${sql.json(offers)},
-    wave_number = ${s.wave_number}, wave_name = ${s.wave_name}, wave_link = ${s.wave_link}, classes = ${classes},
+    online_payment = ${s.online_payment}, wave_number = ${s.wave_number}, wave_name = ${s.wave_name}, wave_link = ${s.wave_link}, classes = ${classes},
     copies_per_student = ${s.copies_per_student}, accepting = ${s.accepting}, message = ${s.message},
     updated_at = now() where id = 1`;
   return json({ settings: await getSettings() });

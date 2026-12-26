@@ -11,11 +11,11 @@ import {
 type Status = "pending" | "approved" | "rejected" | "printed";
 type Row = {
   id: string; ref: string; first_name: string; last_name: string; class_name: string; phone: string;
-  wave_txn: string; amount_fcfa: number; copies: number; photo_id: string; receipt_id: string; face_detected: boolean;
+  wave_txn: string | null; amount_fcfa: number; copies: number; photo_id: string; receipt_id: string | null; face_detected: boolean;
   status: Status; reject_reason: string | null; created_at: string;
 };
 type Settings = {
-  school_name: string; price_fcfa: number; wave_number: string; wave_name: string; wave_link: string; offers: { copies: number; price: number }[]; classes: string[];
+  school_name: string; price_fcfa: number; online_payment: boolean; wave_number: string; wave_name: string; wave_link: string; offers: { copies: number; price: number }[]; classes: string[];
   copies_per_student: number; accepting: boolean; message: string;
 };
 
@@ -116,13 +116,23 @@ export default function Admin() {
     }
     return c;
   }, [rows]);
+  /** Demandes qui partagent un nom ou un téléphone avec une autre (hors refusées). */
+  const doubles = useMemo(() => {
+    const by = new Map<string, string[]>();
+    for (const r of rows) {
+      if (r.status === "rejected") continue;
+      const name = `n:${r.first_name} ${r.last_name}`.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+      for (const k of [name, `t:${r.phone.replace(/\D/g, "").slice(-9)}`]) by.set(k, [...(by.get(k) || []), r.id]);
+    }
+    return new Set([...by.values()].filter((v) => v.length > 1).flat());
+  }, [rows]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return rows.filter(
       (r) =>
         (filter === "all" || r.status === filter) &&
         (!cls || r.class_name === cls) &&
-        (!s || `${r.first_name} ${r.last_name} ${r.ref} ${r.wave_txn} ${r.phone}`.toLowerCase().includes(s)),
+        (!s || `${r.first_name} ${r.last_name} ${r.ref} ${r.wave_txn || ""} ${r.phone}`.toLowerCase().includes(s)),
     );
   }, [rows, filter, cls, q]);
 
@@ -391,7 +401,10 @@ export default function Admin() {
                     <span className={`absolute left-2 top-2 flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold shadow-sm ${ST[r.status].cls}`}>
                       <span className={`h-1.5 w-1.5 rounded-full ${ST[r.status].dot}`} />{ST[r.status].label}
                     </span>
-                    {!r.face_detected ? <span className="absolute right-2 top-2 rounded-full bg-sun px-2 py-0.5 text-[10px] font-bold shadow-sm">Visage ?</span> : null}
+                    <span className="absolute right-2 top-2 flex flex-col items-end gap-1">
+                      {!r.face_detected ? <span className="rounded-full bg-sun px-2 py-0.5 text-[10px] font-bold shadow-sm">Visage ?</span> : null}
+                      {doubles.has(r.id) ? <span className="rounded-full bg-danger px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">Doublon ?</span> : null}
+                    </span>
                     <span className="absolute bottom-2 right-2 rounded-full bg-ink/80 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur">×{r.copies || 1}</span>
                     <span className="absolute bottom-2 left-1/2 -translate-x-1/2 translate-y-3 rounded-full bg-white/95 px-3 py-1 text-xs font-bold opacity-0 shadow transition group-hover:translate-y-0 group-hover:opacity-100">Ouvrir</span>
                   </button>
@@ -423,6 +436,7 @@ export default function Admin() {
       {open ? (
         <Detail
           r={rows.find((x) => x.id === open.id) || open}
+          double={doubles.has(open.id)}
           pos={list.findIndex((x) => x.id === open.id)}
           total={list.length}
           onClose={() => setOpen(null)}
@@ -485,9 +499,9 @@ function Kpi({ label, n, total, icon, tone, active, onClick }: {
 }
 
 function Detail({
-  r, pos, total, onClose, onStatus, onDelete, onNext, onPrev,
+  r, double, pos, total, onClose, onStatus, onDelete, onNext, onPrev,
 }: {
-  r: Row; pos: number; total: number; onClose: () => void; onStatus: (r: Row, s: Status, reason?: string) => Promise<void>;
+  r: Row; double: boolean; pos: number; total: number; onClose: () => void; onStatus: (r: Row, s: Status, reason?: string) => Promise<void>;
   onDelete: (r: Row) => void; onNext: () => void; onPrev: () => void;
 }) {
   const [reason, setReason] = useState("");
@@ -521,27 +535,40 @@ function Detail({
                 Photo 3,5 × 4,5 {!r.face_detected ? <span className="ml-1 rounded-full bg-sun px-1.5 text-ink">visage non détecté</span> : null}
               </figcaption>
             </figure>
-            <figure>
+            {r.receipt_id ? <figure>
               <button onClick={() => setZoom(true)} className="block w-full">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/api/admin/file/${r.receipt_id}`} alt="Capture Wave" className="aspect-[35/45] w-full rounded-2xl bg-paper object-contain shadow-lg ring-1 ring-line transition hover:ring-brand" />
               </button>
               <figcaption className="mt-2 text-center text-xs font-semibold text-muted">Reçu Wave · toucher pour agrandir</figcaption>
-            </figure>
+            </figure> : (
+              <div className="flex aspect-[35/45] flex-col items-center justify-center gap-3 rounded-2xl bg-paper p-4 text-center ring-1 ring-line">
+                <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-brand shadow-sm"><ICoins className="h-7 w-7" /></span>
+                <b>Payé en espèces</b>
+                <span className="text-xs text-muted">Pas de reçu : vérifie son nom dans ta liste.</span>
+              </div>
+            )}
           </div>
 
           <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-line text-sm ring-1 ring-line">
             <Info k="Montant attendu" v={<span className="text-base font-black text-brand">{fcfa(r.amount_fcfa)}</span>} />
             <Info k="Formule" v={`${r.copies || 1} photo${(r.copies || 1) > 1 ? "s" : ""}`} />
-            <Info k="Transaction Wave" v={<span className="break-all font-mono">{r.wave_txn}</span>} />
+            {r.wave_txn ? <Info k="Transaction Wave" v={<span className="break-all font-mono">{r.wave_txn}</span>} /> : <Info k="Paiement" v="Espèces" />}
             <Info k="Téléphone" v={<a className="inline-flex items-center gap-1 text-brand hover:underline" href={`tel:${r.phone}`}><IPhone className="h-3.5 w-3.5" />{r.phone}</a>} />
             <Info k="Envoyée" v={when(r.created_at)} />
             <Info k="Code" v={<span className="font-mono">{r.ref}</span>} />
             {r.reject_reason ? <div className="col-span-2 bg-[#fff8f6] p-3"><dt className="text-xs text-muted">Motif du refus</dt><dd className="font-semibold text-danger">{r.reject_reason}</dd></div> : null}
           </dl>
           <p className="mt-3 rounded-xl bg-sun-50 p-3 text-xs text-[#8a5a0b]">
-            Vérifie dans ton appli Wave Business que ce montant et cet identifiant apparaissent bien.
+            {r.wave_txn
+              ? "Vérifie dans ton appli Wave Business que ce montant et cet identifiant apparaissent bien."
+              : "Avant de valider, vérifie que cet élève a bien payé en espèces."}
           </p>
+          {double ? (
+            <p className="mt-2 rounded-xl bg-[#fbe9e5] p-3 text-xs font-semibold text-danger">
+              Doublon possible : une autre demande a le même nom ou le même téléphone.
+            </p>
+          ) : null}
           <button className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-danger hover:underline" onClick={() => onDelete(r)}>
             <ITrash className="h-3.5 w-3.5" /> Supprimer définitivement
           </button>
@@ -560,7 +587,7 @@ function Detail({
             <div className="flex flex-wrap gap-2">
               {r.status !== "approved" ? (
                 <button className="btn btn-primary flex-[2] py-3.5" onClick={async () => { await onStatus(r, "approved"); onNext(); }}>
-                  <ICheck className="h-5 w-5" /> Valider le paiement <kbd className="rounded-md bg-white/20 px-1.5 text-[11px]">V</kbd>
+                  <ICheck className="h-5 w-5" /> {r.wave_txn ? "Valider le paiement" : "Valider"} <kbd className="rounded-md bg-white/20 px-1.5 text-[11px]">V</kbd>
                 </button>
               ) : null}
               {r.status !== "rejected" ? <button className="btn btn-ghost flex-1 text-danger" onClick={() => setRejecting(true)}>Refuser</button> : null}
@@ -570,7 +597,7 @@ function Detail({
         </div>
       </div>
 
-      {zoom ? (
+      {zoom && r.receipt_id ? (
         <div className="animate-fade fixed inset-0 z-50 grid place-items-center bg-black/85 p-4" onClick={(e) => { e.stopPropagation(); setZoom(false); }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`/api/admin/file/${r.receipt_id}`} alt="Reçu Wave" className="animate-pop max-h-full max-w-full rounded-2xl object-contain" />
@@ -678,7 +705,23 @@ function SettingsPanel({ flash }: { flash: (m: string) => void }) {
           ) : null}
         </Section>
 
-        <Section title="Paiement Wave">
+        <Section title="Paiement">
+          <div role="radiogroup" aria-label="Paiement" className="grid gap-3 sm:grid-cols-2">
+            {([
+              [false, "Déjà payé en espèces", "L'élève met ses infos et sa photo, puis envoie."],
+              [true, "Paiement Wave en ligne", "L'élève paie sur Wave et joint son reçu."],
+            ] as const).map(([v, t, d]) => {
+              const on = s.online_payment === v;
+              return (
+                <button key={t} type="button" role="radio" aria-checked={on} onClick={() => set("online_payment", v)}
+                  className={`flex items-start gap-3 rounded-2xl p-4 text-left ring-1 transition ${on ? "bg-brand-50 ring-2 ring-brand" : "bg-white ring-line hover:ring-brand"}`}>
+                  <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${on ? "bg-brand text-white" : "ring-1 ring-line"}`}>{on ? <ICheck className="h-3.5 w-3.5" /> : null}</span>
+                  <span><b className="block">{t}</b><span className="text-sm text-muted">{d}</span></span>
+                </button>
+              );
+            })}
+          </div>
+          {s.online_payment ? (<>
           <F label="Lien de paiement Wave Business"><input className="field font-mono text-sm" value={s.wave_link} placeholder="https://pay.wave.com/m/..." onChange={(e) => set("wave_link", e.target.value)} /></F>
           <div className="grid gap-4 sm:grid-cols-2">
             <F label="Nom affiché du compte"><input className="field" value={s.wave_name} onChange={(e) => set("wave_name", e.target.value)} /></F>
@@ -691,6 +734,7 @@ function SettingsPanel({ flash }: { flash: (m: string) => void }) {
             </div>
             <span className="rounded-xl bg-white px-3 py-2 text-sm font-bold shadow">Payer avec Wave</span>
           </div>
+          </>) : null}
         </Section>
 
         <Section title="Message aux élèves">

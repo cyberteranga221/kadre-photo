@@ -20,7 +20,8 @@ export const submissionSchema = z.object({
     .trim()
     .min(4, "Identifiant trop court")
     .max(60, "Identifiant trop long")
-    .regex(/^[A-Za-z0-9_.\-/ ]+$/, "Caractères non valides"),
+    .regex(/^[A-Za-z0-9_.\-/ ]+$/, "Caractères non valides")
+    .optional(), // absent quand l'élève a déjà payé en espèces
   consent: z.literal("on", { errorMap: () => ({ message: "Coche la case pour continuer" }) }),
   face_detected: z.enum(["0", "1"]).optional(),
   copies: z.coerce.number().int().min(1).max(30),

@@ -6,7 +6,7 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakart
 
 export const metadata: Metadata = {
   title: "Photo Ma — Ta photo d'identité, sans file d'attente",
-  description: "Envoie ta photo, paie par Wave, récupère tes photos d'identité imprimées.",
+  description: "Envoie ta photo depuis ton téléphone et récupère tes photos d'identité imprimées.",
   icons: { icon: "/icon.svg" },
 };
 

@@ -55,6 +55,7 @@ create table kadre.settings (
   updated_at         timestamptz not null default now(),
   wave_link          text        not null default '',
   offers             jsonb       not null default '[{"price": 500, "copies": 2}, {"price": 1000, "copies": 4}]',
+  online_payment     boolean     not null default true, -- false : déjà payé en espèces
   constraint settings_pkey primary key (id),
   constraint settings_id_check check (id = 1),
   constraint settings_price_fcfa_check check (price_fcfa >= 0),
@@ -80,11 +81,11 @@ create table kadre.submissions (
   last_name     text        not null,
   class_name    text        not null,
   phone         text        not null,
-  wave_txn      text        not null,
-  wave_txn_norm text        not null,
+  wave_txn      text,        -- vide si payé en espèces
+  wave_txn_norm text,        -- vide si payé en espèces
   amount_fcfa   integer     not null,
   photo_id      uuid        not null,
-  receipt_id    uuid        not null,
+  receipt_id    uuid,        -- vide si payé en espèces
   face_detected boolean     not null default false,
   status        text        not null default 'pending',
   reject_reason text,

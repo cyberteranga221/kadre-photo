@@ -8,11 +8,11 @@ import { ICheck, ISearch, IX } from "@/components/Icons";
 
 type Res = { status: string; first_name: string; class_name: string; reject_reason: string | null };
 
-const STAGES = ["Envoyée", "Paiement validé", "Imprimée"];
+const STAGES = ["Envoyée", "Validée", "Imprimée"];
 const LEVEL: Record<string, number> = { pending: 0, approved: 1, printed: 2, rejected: -1 };
 const TEXT: Record<string, string> = {
-  pending: "On vérifie ton paiement Wave. Reviens un peu plus tard.",
-  approved: "Paiement validé ! Ta photo part à l'impression.",
+  pending: "On vérifie ta demande. Reviens un peu plus tard.",
+  approved: "Demande validée ! Ta photo part à l'impression.",
   printed: "Tes photos sont imprimées, tu peux les récupérer.",
   rejected: "Ta demande a été refusée.",
 };

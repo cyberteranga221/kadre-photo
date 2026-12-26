@@ -27,6 +27,8 @@ export type Offer = { copies: number; price: number };
 export type Settings = {
   school_name: string;
   price_fcfa: number;
+  /** true : paiement Wave sur le site ; false : déjà payé en espèces. */
+  online_payment: boolean;
   wave_number: string;
   wave_name: string;
   wave_link: string;
@@ -39,7 +41,7 @@ export type Settings = {
 
 export async function getSettings(): Promise<Settings> {
   const [s] = await sql<Settings[]>`
-    select school_name, price_fcfa, wave_number, wave_name, wave_link, offers, classes,
+    select school_name, price_fcfa, online_payment, wave_number, wave_name, wave_link, offers, classes,
            copies_per_student, accepting, message
     from kadre.settings where id = 1`;
   return s;
