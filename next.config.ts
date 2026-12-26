@@ -19,6 +19,17 @@ const csp = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["sharp"],
+  async redirects() {
+    return [
+      {
+        // Première adresse partagée aux élèves, avant les liens par école.
+        source: "/",
+        has: [{ type: "host", value: "auto-ecole-karangue.vercel.app" }],
+        destination: "/auto-ecole-karangue",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {
