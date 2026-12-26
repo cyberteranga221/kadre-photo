@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   const school = form.get("kind") === "express" ? null : await getSchool(String(form.get("school") || ""));
   if (form.get("kind") === "express") {
     const s = await getSettings();
-    if (!expressOpen(s)) return json({ error: "Les photos urgentes sont fermées pour le moment." }, 403);
+    if (!expressOpen(s)) return json({ error: "Les commandes en ligne sont fermées pour le moment." }, 403);
     const x = s.express;
     const zoneName = String(form.get("zone") || "");
     const zone = x.zones.find((z) => z.name === zoneName);
@@ -64,9 +64,10 @@ export async function POST(req: Request) {
     return json({ error: "Vérifiez les champs indiqués.", fields }, 422);
   }
   const d = parsed.data;
+  // Commande directe : enregistrée avant le paiement, que l'admin vérifie dans Wave.
   // Un élève qui avait déjà payé par Wave quand le réglage a changé garde son reçu.
   const wave = d.wave_txn !== undefined;
-  if (order.online && !wave)
+  if (school && order.online && !wave)
     return json({ error: "Le paiement se fait maintenant par Wave. Rechargez la page pour continuer." }, 409);
 
   let photo;

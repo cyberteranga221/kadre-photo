@@ -84,6 +84,7 @@ export default function Detail({ r, ids, rows, school, double, onGo, onStatus, o
             <p className="mt-0.5 text-muted">{origin(r, school)}</p>
 
             {double ? <Note cls="bg-danger-50 text-danger">Doublon possible : une autre demande a le même nom ou le même téléphone.</Note> : null}
+            {r.kind === "express" && !r.wave_txn && r.status === "pending" ? <Note cls="bg-warn-50 text-warn">Avant de valider, vérifie dans Wave que {fcfa(r.amount_fcfa)} sont bien arrivés. Numéro donné : {r.phone}.</Note> : null}
             {!r.face_detected ? <Note cls="bg-warn-50 text-warn">Le visage n&apos;a pas été trouvé automatiquement. Regarde bien le cadrage.</Note> : null}
             {r.reject_reason ? <Note cls="bg-danger-50 text-danger">Motif du refus : {r.reject_reason}</Note> : null}
 
@@ -110,7 +111,9 @@ export default function Detail({ r, ids, rows, school, double, onGo, onStatus, o
               <button className="btn btn-sm text-danger hover:bg-danger-50 sm:ml-auto" onClick={() => onDelete(r)}><ITrash className="h-4 w-4" /> Supprimer</button>
             </div>
             <p className="mt-5 text-sm text-muted">
-              {r.wave_txn
+              {r.kind === "express" && !r.wave_txn
+                ? "Le client peut avoir payé avec un autre numéro. Si tu ne trouves pas le paiement, appelle avant d'imprimer."
+                : r.wave_txn
                 ? "Vérifie dans Wave Business que ce montant et cet identifiant apparaissent bien."
                 : "L'école encaisse. Avant de valider, vérifie que cet élève est bien sur la liste de l'école."}
             </p>
@@ -164,7 +167,7 @@ function Infos({ r }: { r: Row }) {
     ["Téléphone", r.phone],
     ...(r.kind === "express" ? [["Livraison", r.delivery_zone ? `${r.delivery_zone}, ${r.delivery_address}` : "Le client vient retirer"] as [string, string]] : []),
     ["Commande", plural(r.copies, "photo")],
-    [r.wave_txn ? "Payé par Wave" : "Dû par l'école", fcfa(r.amount_fcfa)],
+    [r.kind === "express" && !r.wave_txn && r.status === "pending" ? "À recevoir par Wave" : r.wave_txn || r.kind === "express" ? "Payé par Wave" : "Dû par l'école", fcfa(r.amount_fcfa)],
     ...(r.wave_txn ? [["Transaction", <span key="w" className="break-all">{r.wave_txn}</span>] as [string, React.ReactNode]] : []),
     ["Envoyée le", when(r.created_at)],
     ["Code de suivi", r.ref],

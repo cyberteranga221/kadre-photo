@@ -12,7 +12,8 @@ const STAGES = [
   { t: "Photos imprimées", d: "Vous pouvez les récupérer là où vous avez reçu le lien." },
 ];
 const EXPRESS = (pickup: boolean) => [
-  ...STAGES.slice(0, 2),
+  { t: "Demande reçue", d: "Nous vérifions votre paiement et votre photo." },
+  STAGES[1],
   { t: "Photos imprimées", d: pickup ? "Elles sont prêtes, vous pouvez venir les retirer." : "Nous vous appelons pour la livraison." },
   { t: pickup ? "Photos retirées" : "Photos livrées", d: "Merci pour votre confiance." },
 ];

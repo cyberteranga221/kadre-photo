@@ -41,7 +41,7 @@ export async function notifyExpress(o: { name: string; phone: string; where: str
   const [s] = await sql<{ notify_email: string }[]>`select notify_email from kadre.settings where id = 1`;
   if (!s?.notify_email) return;
   await mail(s.notify_email, `Photo urgente : ${o.name}`, [
-    `${o.name} demande une photo urgente.`, `Téléphone : ${o.phone}`, o.where, `À vérifier dans Wave : ${o.amount} F`, `Code : ${o.ref}`,
+    `${o.name} a commandé des photos.`, `Téléphone : ${o.phone}`, o.where, `Avant d'imprimer, vérifie que ${o.amount} F sont bien arrivés sur ton Wave.`, `Code : ${o.ref}`,
   ]);
 }
 

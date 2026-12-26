@@ -115,7 +115,7 @@ create table kadre.submissions (
   last_name     text        not null,
   class_name    text        not null,
   phone         text        not null,
-  wave_txn      text,        -- vide si l'école encaisse
+  wave_txn      text,        -- vide si l'école encaisse ou pour une commande directe
   wave_txn_norm text,        -- vide si l'école encaisse
   amount_fcfa   integer     not null,
   photo_id      uuid        not null,

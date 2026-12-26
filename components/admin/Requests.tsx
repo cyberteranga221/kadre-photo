@@ -58,6 +58,7 @@ export default function Requests() {
   const flags = (r: Row) => (
     <>
       {r.kind === "express" ? <span className="rounded-md bg-brand px-2 py-0.5 text-white">Urgent</span> : null}
+      {r.kind === "express" && r.status === "pending" && !r.wave_txn ? <span className="rounded-md bg-warn-50 px-2 py-0.5 text-warn">Paiement ?</span> : null}
       {r.status === "pending" && doubles.has(r.id) ? <span className="rounded-md bg-danger px-2 py-0.5 text-white">Doublon ?</span> : null}
       {r.status === "pending" && !r.face_detected ? <span className="rounded-md bg-warn-50 px-2 py-0.5 text-warn">Visage ?</span> : null}
     </>

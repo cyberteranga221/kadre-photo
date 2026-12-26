@@ -21,19 +21,28 @@ type Errors = Record<string, string>;
 
 const fcfa = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " FCFA";
 const NAME_RE = /^[\p{L}][\p{L} '’.-]*$/u;
-type Step = "photo" | "infos" | "livraison" | "paiement" | "envoi";
+type Step = "photo" | "infos" | "paiement";
 const TITLES: Record<Step, [string, string]> = { // titre court, question posée
   photo: ["Photo", "Votre photo"],
   infos: ["Vous", "Vos informations"],
-  livraison: ["Livraison", "Comment recevoir vos photos\u00a0?"],
   paiement: ["Paiement", "Votre paiement Wave"],
-  envoi: ["Envoi", "Tout est bon\u00a0?"],
 };
 // Champs de chaque étape, dans l'ordre de l'écran : on amène la personne au premier qui pose problème.
 const FIELDS: Record<Step, string[]> = {
-  photo: ["photo"], infos: ["first_name", "last_name", "phone"], livraison: ["zone", "address"], paiement: ["receipt", "wave_txn"], envoi: ["consent"],
+  photo: ["photo"], infos: ["full_name", "first_name", "last_name", "phone", "zone", "address"], paiement: ["receipt", "wave_txn"],
 };
 const DRAFT = "sp-infos";
+const ORDER = "sp-commande"; // commande enregistrée, retrouvée au retour de Wave
+type Done = { ref: string; amount: number; /** adresse de retrait, vide si livraison */ pickup: string };
+
+/** Lien Wave Business avec le montant déjà rempli. */
+function payLink(link: string, amount: number) {
+  try {
+    const u = new URL(link);
+    if (u.hostname === "pay.wave.com") u.searchParams.set("amount", String(amount));
+    return u.href;
+  } catch { return link; }
+}
 
 async function shrinkImage(file: File, max = 1400, quality = 0.8): Promise<Blob> {
   const url = URL.createObjectURL(file);
@@ -83,28 +92,30 @@ function upload(fd: FormData, onProgress: (p: number) => void): Promise<{ status
 }
 
 export default function StudentForm({ school, wave, express }: Props) {
-  const steps: Step[] = ["photo", "infos", ...(express ? ["livraison" as const] : []), ...(school.online ? ["paiement" as const] : []), "envoi"];
+  // Commande directe : enregistrée d'abord, payée ensuite, sans reçu à joindre. Seules les écoles payées par Wave demandent le reçu.
+  const proof = school.online && !express;
+  const steps: Step[] = ["photo", "infos", ...(proof ? ["paiement" as const] : [])];
   const [at, setAt] = useState(0);
   const [back, setBack] = useState(false); // sens de l'animation
   const step = steps[at];
+  const last = at === steps.length - 1;
   const top = useRef<HTMLDivElement>(null);
   const focus = useRef<string | null>(null);
   const [camera, setCamera] = useState(false);
   const [noCam, setNoCam] = useState(false);
-  const [info, setInfo] = useState({ first_name: "", last_name: "", phone: "" });
+  const [info, setInfo] = useState({ full_name: "", first_name: "", last_name: "", phone: "" });
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [crop, setCrop] = useState<CropResult | null>(null);
   // Quartier livré, "" pour un retrait, null tant que rien n'est choisi.
-  const [zone, setZone] = useState<string | null>(express && !express.zones.length ? "" : null);
+  const [zone, setZone] = useState<string | null>(!express ? null : !express.zones.length ? "" : express.zones.length === 1 && !express.pickup ? express.zones[0].name : null);
   const [address, setAddress] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
   const [txn, setTxn] = useState("");
-  const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
   const [copied, setCopied] = useState(false);
   const honeypot = useRef<HTMLInputElement>(null);
   const receiptUrl = useObjectUrl(receipt);
@@ -116,8 +127,11 @@ export default function StudentForm({ school, wave, express }: Props) {
     const early = (document.getElementById("photo") as HTMLInputElement | null)?.files?.[0];
     if (early) setPhotoFile(early);
     import("./PhotoCropper").then((m) => m.preloadDetector());
+    // Retour de Wave : si le téléphone a rechargé la page, on retrouve la commande.
+    if (express) try { const o = JSON.parse(sessionStorage.getItem(ORDER) || "null"); if (o?.ref) setDone(o); } catch {}
     // Le téléphone peut recharger la page pendant le paiement dans Wave : on garde le texte déjà saisi.
     try { const d = JSON.parse(sessionStorage.getItem(DRAFT) || "null"); if (d) setInfo((i) => ({ ...i, ...d })); } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Le bouton retour du téléphone revient à l'étape précédente, sans quitter la page.
@@ -155,7 +169,12 @@ export default function StudentForm({ school, wave, express }: Props) {
 
   function validate(): Errors {
     const e: Errors = {};
-    for (const k of ["first_name", "last_name"] as const) {
+    if (express) {
+      const v = info.full_name.trim();
+      if (!v) e.full_name = "Entrez votre prénom et votre nom";
+      else if (!NAME_RE.test(v)) e.full_name = "Lettres uniquement";
+      else if (!/\s/.test(v)) e.full_name = "Ajoutez aussi votre nom";
+    } else for (const k of ["first_name", "last_name"] as const) {
       const v = info[k].trim();
       if (!v) e[k] = k === "first_name" ? "Entrez votre prénom" : "Entrez votre nom";
       else if (!NAME_RE.test(v)) e[k] = "Lettres uniquement";
@@ -168,11 +187,10 @@ export default function StudentForm({ school, wave, express }: Props) {
       if (zone === null) e.zone = "Choisissez comment recevoir vos photos";
       else if (zone && address.trim().length < 3) e.address = "Entrez votre adresse";
     }
-    if (school.online) {
+    if (proof) {
       if (!receipt) e.receipt = "Ajoutez la capture du reçu";
       if (txn.trim().length < 4) e.wave_txn = "Entrez l'identifiant de transaction";
     }
-    if (!consent) e.consent = "Cochez la case pour envoyer votre photo";
     return e;
   }
 
@@ -190,7 +208,7 @@ export default function StudentForm({ school, wave, express }: Props) {
     ev.preventDefault();
     if (busy) return;
     const e = validate();
-    if (step !== "envoi") {
+    if (!last) {
       const mine = Object.fromEntries(Object.entries(e).filter(([k]) => FIELDS[step].includes(k)));
       if (Object.keys(mine).length) return show(mine);
       setErrors({});
@@ -208,26 +226,35 @@ export default function StudentForm({ school, wave, express }: Props) {
         fd.set("zone", zone || "");
         fd.set("address", address);
       } else fd.set("school", school.slug);
-      fd.set("first_name", info.first_name);
-      fd.set("last_name", info.last_name);
+      // « Prénom et nom » : le dernier mot est le nom de famille.
+      const words = info.full_name.trim().split(/\s+/);
+      fd.set("first_name", express ? words.slice(0, -1).join(" ") : info.first_name);
+      fd.set("last_name", express ? words[words.length - 1] : info.last_name);
       fd.set("phone", info.phone);
       fd.set("consent", "on");
       fd.set("website", honeypot.current?.value || "");
       fd.set("photo", crop!.blob, "photo.jpg");
       fd.set("face_detected", crop!.face ? "1" : "0");
-      if (school.online) {
+      if (proof) {
         fd.set("wave_txn", txn);
         fd.set("receipt", await shrinkImage(receipt!), "recu.jpg");
       }
       const { status, data } = await upload(fd, setProgress);
       if (status < 200 || status >= 300) {
-        show((data.fields as Errors) || {});
+        const f = { ...(data.fields as Errors) };
+        if (express && (f.first_name || f.last_name)) f.full_name = f.first_name || f.last_name;
+        show(f);
         setMsg((data.error as string) || "Une erreur est survenue. Réessayez.");
         return;
       }
       try { sessionStorage.removeItem(DRAFT); } catch {}
-      setDone(data.ref as string);
+      const order = { ref: data.ref as string, amount: price, pickup: express && !zone ? express.pickup : "" };
+      setDone(order);
       window.scrollTo({ top: 0 });
+      if (express) {
+        try { sessionStorage.setItem(ORDER, JSON.stringify(order)); } catch {}
+        if (wave?.link) window.location.assign(payLink(wave.link, price));
+      }
     } catch {
       setMsg("L'envoi n'a pas abouti. Vérifiez votre connexion internet et réessayez.");
     } finally {
@@ -241,11 +268,11 @@ export default function StudentForm({ school, wave, express }: Props) {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  if (done) return <Success school={school} pickup={express ? (zone ? "" : express.pickup) : undefined} code={done} photo={photoUrl} onCopy={() => copy(done)} copied={copied} />;
+  if (done) return <Success school={school} done={done} wave={express ? wave : null} photo={photoUrl} onCopy={copy} copied={copied} />;
 
   const err = (k: string) => (errors[k] ? <p id={`${k}-err`} className="err">{errors[k]}</p> : null);
   const inv = (k: string) => ({ "aria-invalid": errors[k] ? true : undefined, "aria-describedby": errors[k] ? `${k}-err` : undefined });
-  const text = (k: "first_name" | "last_name" | "phone") => ({
+  const text = (k: "full_name" | "first_name" | "last_name" | "phone") => ({
     id: k,
     className: "field",
     value: info[k],
@@ -314,6 +341,13 @@ export default function StudentForm({ school, wave, express }: Props) {
         <section {...pane("infos")}>
           {head("infos")}
         <div className="grid gap-5 sm:grid-cols-2">
+          {express ? (
+          <div data-field className="sm:col-span-2">
+            <label className="label" htmlFor="full_name">Prénom et nom</label>
+            <input {...text("full_name")} autoComplete="name" maxLength={110} />
+            {err("full_name")}
+          </div>
+          ) : (<>
           <div data-field>
             <label className="label" htmlFor="first_name">Prénom</label>
             <input {...text("first_name")} autoComplete="given-name" maxLength={60} />
@@ -324,18 +358,18 @@ export default function StudentForm({ school, wave, express }: Props) {
             <input {...text("last_name")} autoComplete="family-name" maxLength={60} />
             {err("last_name")}
           </div>
+          </>)}
           <div data-field className="sm:col-span-2">
             <label className="label" htmlFor="phone">Téléphone</label>
             <input {...text("phone")} type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="77 123 45 67" />
             {err("phone")}
           </div>
         </div>
-        </section>
-
         {express ? (
-          <section {...pane("livraison")}>
-            {head("livraison")}
+          <div className="mt-5 space-y-5">
+          {express.zones.length + (express.pickup ? 1 : 0) > 1 ? (
           <div data-field>
+            <span className="label">Comment recevoir vos photos&nbsp;?</span>
             <div id="zone" tabIndex={-1} role="radiogroup" aria-label="Comment recevoir vos photos" className="divide-y divide-line rounded-lg border border-line outline-none" {...inv("zone")}>
               {[...express.zones.map((z) => ({ v: z.name, t: z.name, d: "Livraison", p: z.fee })), ...(express.pickup ? [{ v: "", t: "Je viens les retirer", d: express.pickup, p: 0 }] : [])].map((o) => (
                 <label key={o.v} className={`flex cursor-pointer items-center gap-3 p-4 first:rounded-t-lg last:rounded-b-lg ${zone === o.v ? "bg-brand-50" : "hover:bg-paper"}`}>
@@ -347,30 +381,31 @@ export default function StudentForm({ school, wave, express }: Props) {
             </div>
             {err("zone")}
           </div>
+          ) : null}
           {zone ? (
-            <div data-field className="mt-5">
+            <div data-field>
               <label className="label" htmlFor="address">Adresse de livraison</label>
-              <input id="address" className="field" autoComplete="street-address" maxLength={200} placeholder="Rue, immeuble, repère proche" value={address}
+              <input id="address" className="field" autoComplete="street-address" maxLength={200} placeholder="Quartier, rue, repère proche" value={address}
                 onChange={(e) => { setAddress(e.target.value); clear("address"); }} {...inv("address")} />
               {err("address")}
+              {express.zones.length === 1 && !express.pickup ? <p className="mt-3 rounded-lg bg-brand-50 p-3 font-semibold">{zone}</p> : null}
             </div>
           ) : null}
-          </section>
+          </div>
         ) : null}
+        </section>
 
-        {school.online && wave ? (
+        {proof && wave ? (
           <section {...pane("paiement")}>
             {head("paiement")}
           <div className="rounded-lg border border-line bg-paper p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-sm text-muted">Montant à payer</div>
-                {express && zone === null ? (
-                  <div className="font-bold">Choisissez d&apos;abord la livraison</div>
-                ) : <div data-total className="text-3xl font-extrabold tracking-tight">{fcfa(price)}</div>}
+                <div data-total className="text-3xl font-extrabold tracking-tight">{fcfa(price)}</div>
               </div>
               {wave.link ? (
-                <a href={wave.link} target="_blank" rel="noopener noreferrer" className="btn bg-wave text-[#04263a] hover:brightness-95">
+                <a href={payLink(wave.link, price)} target="_blank" rel="noopener noreferrer" className="btn bg-wave text-[#04263a] hover:brightness-95">
                   Payer avec Wave <IExternal className="h-4 w-4" />
                 </a>
               ) : null}
@@ -414,45 +449,14 @@ export default function StudentForm({ school, wave, express }: Props) {
           </section>
         ) : null}
 
-        <section {...pane("envoi")}>
-          {head("envoi")}
-          <div className="flex gap-4 rounded-xl bg-paper p-4 sm:gap-5 sm:p-5">
-            {photoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={photoUrl} alt="Votre photo cadrée" className="aspect-[35/45] w-24 shrink-0 self-start rounded object-cover ring-1 ring-ink/15 sm:w-36" />
-            ) : null}
-            <dl className="min-w-0 flex-1 space-y-2.5">
-              {([
-                ["Nom", `${info.first_name} ${info.last_name}`, "infos"],
-                ["Téléphone", info.phone, "infos"],
-                express ? ["Réception", zone ? `${zone}, ${address}` : `Retrait, ${express.pickup}`, "livraison"] : ["Pour", school.name, null],
-                ...(school.online ? [["Payé par Wave", fcfa(price), "paiement"]] : []),
-              ] as [string, string, Step | null][]).map(([k, v, to]) => (
-                <div key={k}>
-                  <dt className="flex items-center justify-between gap-3 text-sm text-muted">{k}
-                  {to ? <button type="button" onClick={() => goTo(steps.indexOf(to))} aria-label={`Modifier : ${k}`} className="-mr-1 shrink-0 rounded px-1 py-1 text-sm font-semibold text-brand hover:underline">Modifier</button> : null}</dt>
-                  <dd className="break-words font-bold">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-          <div data-field className="mt-6">
-            <label className="flex cursor-pointer items-start gap-3">
-              <input id="consent" type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-brand" checked={consent}
-                onChange={(e) => { setConsent(e.target.checked); clear("consent"); }} {...inv("consent")} />
-              <span>J&apos;accepte que ma photo soit utilisée uniquement pour imprimer{express ? " et me remettre" : ""} mes photos d&apos;identité.</span>
-            </label>
-            {err("consent")}
-          </div>
-        </section>
-
+        {last ? <p className="mt-6 text-sm text-muted">En continuant, vous acceptez que votre photo serve uniquement à imprimer{express ? " et à vous remettre" : ""} vos photos d&apos;identité.</p> : null}
         {msg ? <p role="alert" className="mt-5 rounded-lg bg-danger-50 p-4 font-semibold text-danger">{msg}</p> : null}
         <div className="sticky bottom-0 z-10 -mx-5 mt-8 flex gap-3 border-t border-line bg-white px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:px-0 sm:pb-0">
           {at ? <button type="button" onClick={() => goTo(at - 1)} disabled={busy} className="btn btn-ghost min-h-13" aria-label="Étape précédente"><IArrowLeft /><span className="max-sm:sr-only">Retour</span></button> : null}
-          <button disabled={busy} className="btn btn-primary relative min-h-13 flex-1 overflow-hidden text-lg">
+          <button disabled={busy} className={`btn relative min-h-13 flex-1 overflow-hidden px-3 text-lg ${last && express && wave?.link ? "bg-wave text-[#04263a] hover:brightness-95" : "btn-primary"}`}>
             {busy ? <span className="absolute inset-y-0 left-0 bg-white/20 transition-[width] duration-300" style={{ width: `${progress * 100}%` }} /> : null}
             <span className="relative inline-flex items-center gap-2">
-              {busy ? <><span className="spinner" /> {progress < 1 ? `Envoi en cours, ${Math.round(progress * 100)} %` : "Enregistrement"}</> : step === "envoi" ? "Envoyer ma photo" : <>Continuer <IArrowRight /></>}
+              {busy ? <><span className="spinner" /> {progress < 1 ? `Envoi en cours, ${Math.round(progress * 100)} %` : "Enregistrement"}</> : last ? (!express ? "Envoyer ma photo" : !wave?.link ? "Commander" : zone === null ? "Payer avec Wave" : `Payer ${fcfa(price).replace("FCFA", "F")} avec Wave`) : <>Continuer <IArrowRight /></>}
             </span>
           </button>
         </div>
@@ -473,10 +477,12 @@ function FileInput({ id, onFile }: { id: string; onFile: (f: File) => void }) {
   );
 }
 
-function Success({ school, pickup, code, photo, onCopy, copied }: { school: Props["school"]; /** photo urgente : adresse de retrait, vide si livraison */ pickup?: string; code: string; photo: string; onCopy: () => void; copied: boolean }) {
+/** `wave` est rempli pour une commande directe : il reste à la payer. */
+function Success({ school, done, wave, photo, onCopy, copied }: { school: Props["school"]; done: Done; wave: Props["wave"]; photo: string; onCopy: (v: string) => void; copied: boolean }) {
   return (
     <div role="status" className="text-center">
       {/* Les tirages sortent d'une fente, avec la vraie photo de la personne. */}
+      {photo ? (
       <div aria-hidden="true" className="mx-auto max-w-xs">
         <div className="relative z-10 h-3 rounded-full bg-ink" />
         <div className="-mt-1.5 overflow-hidden px-5 pb-4">
@@ -488,27 +494,39 @@ function Success({ school, pickup, code, photo, onCopy, copied }: { school: Prop
           </div>
         </div>
       </div>
-      <h2 className="mt-4 flex items-center justify-center gap-3 text-3xl font-extrabold tracking-tight">
-        <span className="pop grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ok text-white"><ICheck /></span> Demande envoyée
+      ) : null}
+      <h2 className="mt-4 flex items-center justify-center gap-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+        <span className="pop grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ok text-white"><ICheck /></span> {wave ? "Commande enregistrée" : "Demande envoyée"}
       </h2>
-      <p className="mx-auto mt-3 max-w-md text-lg text-muted">
-        Votre photo va être contrôlée puis imprimée.{" "}
-        {pickup === undefined ? `Vous récupérerez vos tirages auprès de ${school.name}.`
-          : pickup ? `Nous vous appelons dès qu'elle est prête. Retrait : ${pickup}.` : "Gardez votre téléphone allumé, nous vous appelons pour la livraison."}
-      </p>
+      {wave ? (
+        <>
+          <div className="mt-6 rounded-xl border border-line p-5">
+            <div className="text-muted">À payer avec Wave</div>
+            <div data-total className="text-4xl font-extrabold tracking-tight">{fcfa(done.amount)}</div>
+            {wave.link ? <a href={payLink(wave.link, done.amount)} className="btn mt-4 min-h-13 w-full bg-wave text-lg text-[#04263a] hover:brightness-95">Payer avec Wave</a> : null}
+            {wave.number ? (
+              <button type="button" onClick={() => onCopy(wave.number.replace(/\s/g, ""))} className="btn btn-ghost mt-3 w-full">{wave.link ? "Ou envoyez au " : ""}{wave.number} <ICopy className="h-4 w-4" /></button>
+            ) : null}
+            {wave.name ? <p className="mt-3 text-sm text-muted">Le compte Wave s&apos;appelle {wave.name}.</p> : null}
+          </div>
+          <p className="mx-auto mt-5 max-w-md text-lg text-muted">
+            Déjà payé&nbsp;? C&apos;est terminé. {done.pickup ? `Nous vous appelons dès que vos photos sont prêtes. Retrait : ${done.pickup}.` : "Gardez votre téléphone allumé, nous vous appelons pour la livraison."}
+          </p>
+        </>
+      ) : <p className="mx-auto mt-3 max-w-md text-lg text-muted">Votre photo va être contrôlée puis imprimée. Vous récupérerez vos tirages auprès de {school.name}.</p>}
       <div className="mt-7 rounded-xl bg-brand-50 p-5">
         <div className="font-semibold text-muted">Votre code de suivi</div>
         <div className="mt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-          <span data-ref className="select-all whitespace-nowrap text-4xl font-extrabold tracking-wide tabular-nums text-brand">{code}</span>
-          <button type="button" onClick={onCopy} className="btn btn-ghost btn-sm">
+          <span data-ref className="select-all whitespace-nowrap text-4xl font-extrabold tracking-wide tabular-nums text-brand">{done.ref}</span>
+          <button type="button" onClick={() => onCopy(done.ref)} className="btn btn-ghost btn-sm">
             {copied ? <><ICheck className="h-4 w-4" /> Copié</> : <><ICopy className="h-4 w-4" /> Copier</>}
           </button>
         </div>
         <p className="mt-3 text-sm text-muted">Faites une capture de cet écran pour garder votre code.</p>
       </div>
       <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-        <a href={`/suivi?code=${code}`} className="btn btn-primary min-h-12">Suivre ma demande</a>
-        <button type="button" className="btn btn-ghost min-h-12" onClick={() => location.reload()}>Envoyer une autre photo</button>
+        <a href={`/suivi?code=${done.ref}`} className={`btn min-h-12 ${wave ? "btn-ghost" : "btn-primary"}`}>Suivre ma demande</a>
+        <button type="button" className="btn btn-ghost min-h-12" onClick={() => { try { sessionStorage.removeItem(ORDER); } catch {} location.reload(); }}>{wave ? "Commander d'autres photos" : "Envoyer une autre photo"}</button>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ export default function Payments() {
   const [pay, setPay] = useState(false);
   const due = schools.reduce((n, s) => n + Math.max(0, balance(s)), 0);
   const paid = schools.reduce((n, s) => n + s.paid, 0);
-  const ok = rows.filter((r) => r.wave_txn && ["approved", "printed", "delivered"].includes(r.status));
+  const ok = rows.filter((r) => (r.wave_txn || r.kind === "express") && ["approved", "printed", "delivered"].includes(r.status));
   const wave = ok.reduce((n, r) => n + r.amount_fcfa, 0);
   const list = schools.filter((s) => s.billed || s.paid).sort((a, b) => balance(b) - balance(a));
   if (loading) return <><PageHead title="Paiements" /><div className="skeleton h-96 rounded-xl" /></>;
