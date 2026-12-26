@@ -81,7 +81,7 @@ export default function PhotoCropper({
       setImg(im);
       setLoadErr("");
     };
-    im.onerror = () => setLoadErr("Impossible de lire cette photo. Essaie une photo au format JPG.");
+    im.onerror = () => setLoadErr("Impossible de lire cette photo. Essayez une photo au format JPG.");
     im.src = url;
     setFace("loading");
     setCrop(null);
@@ -156,7 +156,7 @@ export default function PhotoCropper({
   }, [draw]);
 
   if (loadErr) return <p className="err">{loadErr}</p>;
-  if (!img || !crop) return <div className="skeleton aspect-[35/45] w-full max-w-[260px] rounded-2xl" />;
+  if (!img || !crop) return <div className="skeleton aspect-[35/45] w-full max-w-[240px] rounded" />;
 
   const iw = img.naturalWidth, ih = img.naturalHeight;
   const maxH = Math.min(ih, iw / RATIO);
@@ -164,8 +164,8 @@ export default function PhotoCropper({
   const zoom = maxH === minH ? 0 : (maxH - crop.h) / (maxH - minH);
 
   return (
-    <div className="animate-fade flex flex-col items-center gap-6 sm:flex-row sm:items-start">
-      <div className="relative w-full max-w-[260px] overflow-hidden rounded-2xl shadow-2xl shadow-black/15 ring-4 ring-white">
+    <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
+      <div className="relative w-full max-w-[240px] shrink-0 overflow-hidden rounded ring-1 ring-ink/25">
         <canvas
           ref={canvasRef}
           className="crop-frame block aspect-[35/45] w-full cursor-grab bg-line active:cursor-grabbing"
@@ -191,25 +191,21 @@ export default function PhotoCropper({
           }}
           onPointerUp={() => (drag.current = null)}
           onPointerCancel={() => (drag.current = null)}
-          aria-label="Aperçu de la photo recadrée. Fais glisser pour ajuster."
+          aria-label="Aperçu de la photo recadrée. Faites glisser pour ajuster."
         />
-        {/* Repère ovale du visage */}
+        {/* Repères : ovale du visage et coins de coupe */}
         <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 35 45" aria-hidden="true">
-          <ellipse cx="17.5" cy="19" rx="8.2" ry="10.8" fill="none" stroke="white" strokeOpacity=".75" strokeWidth=".35" strokeDasharray="1 .8" />
-          <g fill="none" stroke={face === "found" ? "#22a58b" : "#f2a93b"} strokeWidth=".8" strokeLinecap="round" style={{ transition: "stroke .4s" }}>
-            <path d="M2 6V2h4M33 6V2h-4M2 39v4h4M33 39v4h-4" />
-          </g>
+          <ellipse cx="17.5" cy="19" rx="8.2" ry="10.8" fill="none" stroke="#fff" strokeOpacity=".85" strokeWidth=".3" strokeDasharray="1 .8" />
+          <path d="M1.5 6V1.5H6M33.5 6V1.5H29M1.5 39v4.5H6M33.5 39v4.5H29" fill="none" stroke="#fff" strokeWidth=".6" />
         </svg>
         {face === "loading" ? <div className="scan-line" /> : null}
-        <span className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur">
-          3,5 × 4,5 cm
-        </span>
       </div>
 
-      <div className="w-full flex-1 space-y-3 text-sm">
+      <div className="w-full flex-1 space-y-5">
         <FaceBadge state={face} />
+        <p>Faites glisser la photo pour l&apos;ajuster. Le visage doit être droit, au centre de l&apos;ovale.</p>
         <div>
-          <label className="label" htmlFor="zoom">Zoom</label>
+          <label className="label" htmlFor="zoom">Taille du visage</label>
           <input
             id="zoom"
             type="range"
@@ -221,29 +217,21 @@ export default function PhotoCropper({
               const z = Number(e.target.value);
               setCrop(clampCrop({ ...crop, h: maxH - z * (maxH - minH) }, iw, ih));
             }}
-            className="w-full accent-[#0e6b5c]"
+            className="h-8 w-full accent-brand"
           />
         </div>
-        <p className="text-muted">
-          Fais glisser la photo pour l&apos;ajuster. Le visage doit être bien droit, au centre de l&apos;ovale.
-        </p>
       </div>
     </div>
   );
 }
 
-function FaceBadge({ state }: { state: "loading" | "found" | "none" | "error" }) {
-  const map = {
-    loading: ["bg-paper text-muted", "Recherche du visage…", "⏳"],
-    found: ["bg-brand-50 text-brand", "Visage détecté, photo cadrée automatiquement", "✓"],
-    none: ["bg-sun-50 text-[#8a5a0b]", "Aucun visage détecté : reprends la photo de face, bien éclairée", "!"],
-    error: ["bg-sun-50 text-[#8a5a0b]", "Cadrage automatique indisponible : ajuste à la main", "!"],
-  } as const;
-  const [cls, txt, ic] = map[state];
-  return (
-    <div key={state} className={`animate-pop flex items-center gap-2.5 rounded-2xl px-3.5 py-2.5 text-sm font-semibold ${cls}`}>
-      <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs ${state === "found" ? "bg-brand text-white" : state === "loading" ? "pulse-dot bg-white" : "bg-sun text-ink"}`}>{ic}</span>
-      {txt}
-    </div>
-  );
+const FACE = {
+  loading: ["bg-paper text-ink", "Recherche du visage"],
+  found: ["bg-ok-50 text-ok", "Visage trouvé, photo cadrée"],
+  none: ["bg-warn-50 text-warn", "Aucun visage trouvé. Reprenez la photo de face, bien éclairée."],
+  error: ["bg-warn-50 text-warn", "Le cadrage automatique est indisponible. Ajustez la photo à la main."],
+} as const;
+
+function FaceBadge({ state }: { state: keyof typeof FACE }) {
+  return <p role="status" className={`rounded-lg px-4 py-3 font-semibold ${FACE[state][0]}`}>{FACE[state][1]}</p>;
 }

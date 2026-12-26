@@ -22,29 +22,36 @@ function make() {
 export const sql = globalThis.__kadreSql ?? make();
 if (process.env.NODE_ENV !== "production") globalThis.__kadreSql = sql;
 
-export type Offer = { copies: number; price: number };
+export type Settings = { wave_number: string; wave_name: string; wave_link: string; contact_phone: string };
 
-export type Settings = {
-  school_name: string;
+export async function getSettings(): Promise<Settings> {
+  const [s] = await sql<Settings[]>`
+    select wave_number, wave_name, wave_link, contact_phone from kadre.settings where id = 1`;
+  return s;
+}
+
+export type School = {
+  id: string;
+  slug: string;
+  name: string;
+  /** Photos par élève. */
+  copies: number;
+  /** Par élève : payé par l'école, ou par l'élève si online_payment. */
   price_fcfa: number;
-  /** true : paiement Wave sur le site ; false : déjà payé en espèces. */
+  /** true : l'élève paie par Wave sur le site ; false : l'école encaisse. */
   online_payment: boolean;
-  wave_number: string;
-  wave_name: string;
-  wave_link: string;
-  offers: Offer[];
-  classes: string[];
-  copies_per_student: number;
   accepting: boolean;
   message: string;
 };
 
-export async function getSettings(): Promise<Settings> {
-  const [s] = await sql<Settings[]>`
-    select school_name, price_fcfa, online_payment, wave_number, wave_name, wave_link, offers, classes,
-           copies_per_student, accepting, message
-    from kadre.settings where id = 1`;
+export async function getSchool(slug: string): Promise<School | undefined> {
+  const [s] = await sql<School[]>`
+    select id, slug, name, copies, price_fcfa, online_payment, accepting, message
+    from kadre.schools where slug = ${slug}`;
   return s;
 }
 
-export type Status = "pending" | "approved" | "rejected" | "printed";
+/** L'élève peut-il envoyer une demande pour cette école ? */
+export function isOpen(school: School, settings: Settings) {
+  return school.accepting && (!school.online_payment || !!(settings.wave_number || settings.wave_link));
+}

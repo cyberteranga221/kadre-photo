@@ -10,7 +10,7 @@ const name = z
 export const submissionSchema = z.object({
   first_name: name,
   last_name: name,
-  class_name: z.string().trim().max(60).optional().default(""),
+  school: z.string().max(60),
   phone: z
     .string()
     .transform((s) => s.replace(/[\s.()-]/g, ""))
@@ -21,10 +21,9 @@ export const submissionSchema = z.object({
     .min(4, "Identifiant trop court")
     .max(60, "Identifiant trop long")
     .regex(/^[A-Za-z0-9_.\-/ ]+$/, "Caractères non valides")
-    .optional(), // absent quand l'élève a déjà payé en espèces
-  consent: z.literal("on", { errorMap: () => ({ message: "Coche la case pour continuer" }) }),
+    .optional(), // absent quand l'école encaisse
+  consent: z.literal("on", { errorMap: () => ({ message: "Cochez la case pour continuer" }) }),
   face_detected: z.enum(["0", "1"]).optional(),
-  copies: z.coerce.number().int().min(1).max(30),
 });
 
 export function normTxn(t: string) {
@@ -45,5 +44,14 @@ export function makeRef() {
   const a = new Uint32Array(5);
   crypto.getRandomValues(a);
   for (const n of a) s += ALPHA[n % ALPHA.length];
-  return `PM-${s}`;
+  return `SP-${s}`;
 }
+
+export const schoolSchema = z.object({
+  name: z.string().trim().min(2, "Donne le nom de l'école").max(80),
+  copies: z.number().int().min(1).max(30),
+  price_fcfa: z.number().int().min(0).max(100000),
+  online_payment: z.boolean(),
+  accepting: z.boolean(),
+  message: z.string().trim().max(500),
+});

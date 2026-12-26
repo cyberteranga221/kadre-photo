@@ -11,7 +11,7 @@ const MY = (297 - ROWS * H - (ROWS - 1) * GY) / 2;
 const PER = COLS * ROWS;
 const PX_W = 551, PX_H = 709; // 400 dpi
 
-export type PdfRow = { id: string; first_name: string; last_name: string; class_name: string; photo_id: string; ref: string; copies: number };
+export type PdfRow = { id: string; first_name: string; last_name: string; school: string; photo_id: string; ref: string; copies: number };
 
 type Tile = { kind: "label"; text: string; count: number } | { kind: "photo"; row: PdfRow };
 
@@ -45,20 +45,20 @@ function fit(font: PDFFont, text: string, size: number, max: number) {
 export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: boolean; title: string }) {
   const doc = await PDFDocument.create();
   doc.setTitle(opts.title);
-  doc.setCreator("Photo Ma");
+  doc.setCreator("SunuPhoto");
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const reg = await doc.embedFont(StandardFonts.Helvetica);
 
-  // Ordre : classe, nom, prénom
+  // Ordre : école, nom, prénom
   const groups = new Map<string, PdfRow[]>();
   for (const r of rows) {
-    if (!groups.has(r.class_name)) groups.set(r.class_name, []);
-    groups.get(r.class_name)!.push(r);
+    if (!groups.has(r.school)) groups.set(r.school, []);
+    groups.get(r.school)!.push(r);
   }
   const tiles: Tile[] = [];
   for (const [cls, list] of [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], "fr"))) {
     list.sort((a, b) => a.last_name.localeCompare(b.last_name, "fr") || a.first_name.localeCompare(b.first_name, "fr"));
-    if (opts.labels && cls) tiles.push({ kind: "label", text: cls, count: list.length });
+    if (opts.labels && cls && groups.size > 1) tiles.push({ kind: "label", text: cls, count: list.length });
     for (const r of list) for (let c = 0; c < Math.max(1, r.copies); c++) tiles.push({ kind: "photo", row: r });
   }
 
@@ -126,8 +126,8 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
     for (const w of where) {
       if (seen.has(w.row.id)) continue;
       seen.add(w.row.id);
-      if (w.row.class_name !== cls) {
-        cls = w.row.class_name;
+      if (w.row.school !== cls) {
+        cls = w.row.school;
         if (cls) {
           y -= 4;
           line(cls, bold, 11);

@@ -38,14 +38,14 @@ export default function Setup() {
       <form onSubmit={go} className="space-y-4">
         <div>
           <label className="label" htmlFor="code">Code d&apos;installation</label>
-          <input id="code" name="code" className="field font-mono uppercase tracking-wider" required autoComplete="off" />
+          <input id="code" name="code" className="field uppercase" required autoComplete="off" />
         </div>
         <div>
           <label className="label" htmlFor="password">Mot de passe (10 caractères min.)</label>
           <input id="password" name="password" type="password" minLength={10} className="field" autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} />
           <div className="mt-2 grid grid-cols-4 gap-1">
             {[0, 1, 2, 3].map((i) => (
-              <span key={i} className={`h-1.5 rounded-full transition-colors duration-300 ${i < strength ? ["bg-danger", "bg-sun", "bg-mint", "bg-brand"][strength - 1] : "bg-line"}`} />
+              <span key={i} className={`h-1.5 rounded-full transition-colors duration-300 ${i < strength ? ["bg-danger", "bg-warn", "bg-ok", "bg-ok"][strength - 1] : "bg-line"}`} />
             ))}
           </div>
         </div>

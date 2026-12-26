@@ -1,20 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Public_Sans } from "next/font/google";
 import "./globals.css";
 
-const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
+const font = Public_Sans({ subsets: ["latin"], variable: "--font-public", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Photo Ma — Ta photo d'identité, sans file d'attente",
-  description: "Envoie ta photo depuis ton téléphone et récupère tes photos d'identité imprimées.",
+  title: { default: "SunuPhoto : photos d'identité pour les écoles", template: "%s | SunuPhoto" },
+  description: "L'élève envoie sa photo depuis son téléphone. Elle est cadrée au format 3,5 × 4,5 cm, imprimée et remise à l'école.",
   icons: { icon: "/icon.svg" },
 };
 
-export const viewport: Viewport = { themeColor: "#0e6b5c", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#1c3faa", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={jakarta.variable}>
+    <html lang="fr" className={font.variable}>
       <body className="min-h-dvh font-sans antialiased">{children}</body>
     </html>
   );

@@ -27,7 +27,7 @@ export async function processPhoto(file: File) {
   const buf = await check(file);
   const img = sharp(buf, { limitInputPixels: 40_000_000 }).rotate();
   const m = await img.metadata();
-  if ((m.width ?? 0) < 300 || (m.height ?? 0) < 380) throw new ImageError("Photo trop petite, reprends-la de plus près.");
+  if ((m.width ?? 0) < 300 || (m.height ?? 0) < 380) throw new ImageError("Photo trop petite, reprenez-la de plus près.");
   const out = await img
     .resize(PHOTO_W, PHOTO_H, { fit: "cover", position: "centre" })
     .jpeg({ quality: 92, mozjpeg: true })

@@ -1,4 +1,4 @@
--- Photo Ma (kadre-photo) : structure de la base de données PostgreSQL.
+-- SunuPhoto (kadre-photo) : structure de la base de données PostgreSQL.
 -- Relevée sur la base de production le 26 décembre 2026.
 -- Ce fichier ne contient aucune donnée client, aucun mot de passe et aucune clé.
 --
@@ -10,7 +10,7 @@
 --   3. Mettre l'adresse de connexion dans la variable DATABASE_URL sur Vercel.
 --   4. Lire le code d'installation, puis créer le compte admin sur /admin/setup :
 --        select setup_code from kadre.secrets;
---   5. Régler l'école, les prix et Wave dans l'espace admin.
+--   5. Ajouter les écoles dans l'espace admin.
 
 begin;
 
@@ -41,7 +41,8 @@ create table kadre.secrets (
   constraint secrets_id_check check (id = 1)
 );
 
--- Réglages du site
+-- Réglages du site. Seuls wave_* et contact_phone servent encore ;
+-- le reste date d'avant la table des écoles.
 create table kadre.settings (
   id                 integer     not null default 1,
   school_name        text        not null default 'Mon école',
@@ -55,7 +56,7 @@ create table kadre.settings (
   updated_at         timestamptz not null default now(),
   wave_link          text        not null default '',
   offers             jsonb       not null default '[{"price": 500, "copies": 2}, {"price": 1000, "copies": 4}]',
-  online_payment     boolean     not null default true, -- false : déjà payé en espèces
+  contact_phone      text        not null default '',
   constraint settings_pkey primary key (id),
   constraint settings_id_check check (id = 1),
   constraint settings_price_fcfa_check check (price_fcfa >= 0),
@@ -73,7 +74,36 @@ create table kadre.files (
   constraint files_pkey primary key (id)
 );
 
--- Commandes
+-- Écoles partenaires : un lien par école
+create table kadre.schools (
+  id             uuid        not null default gen_random_uuid(),
+  slug           text        not null, -- adresse du lien : /slug
+  name           text        not null,
+  copies         integer     not null default 2,     -- photos par élève
+  price_fcfa     integer     not null default 500,   -- par élève : payé par l'école, ou par l'élève si Wave
+  online_payment boolean     not null default false, -- true : l'élève paie par Wave sur le site
+  accepting      boolean     not null default true,
+  message        text        not null default '',
+  created_at     timestamptz not null default now(),
+  constraint schools_pkey primary key (id),
+  constraint schools_slug_key unique (slug),
+  constraint schools_slug_check check (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(slug) <= 60),
+  constraint schools_copies_check check (copies >= 1 and copies <= 30),
+  constraint schools_price_check check (price_fcfa >= 0)
+);
+
+-- Versements reçus des écoles
+create table kadre.school_payments (
+  id          uuid        not null default gen_random_uuid(),
+  school_id   uuid        not null,
+  amount_fcfa integer     not null,
+  note        text        not null default '',
+  created_at  timestamptz not null default now(),
+  constraint school_payments_pkey primary key (id),
+  constraint school_payments_school_id_fkey foreign key (school_id) references kadre.schools (id),
+  constraint school_payments_amount_check check (amount_fcfa > 0)
+);
+-- Demandes des élèves
 create table kadre.submissions (
   id            uuid        not null default gen_random_uuid(),
   ref           text        not null,
@@ -81,11 +111,11 @@ create table kadre.submissions (
   last_name     text        not null,
   class_name    text        not null,
   phone         text        not null,
-  wave_txn      text,        -- vide si payé en espèces
-  wave_txn_norm text,        -- vide si payé en espèces
+  wave_txn      text,        -- vide si l'école encaisse
+  wave_txn_norm text,        -- vide si l'école encaisse
   amount_fcfa   integer     not null,
   photo_id      uuid        not null,
-  receipt_id    uuid,        -- vide si payé en espèces
+  receipt_id    uuid,        -- vide si l'école encaisse
   face_detected boolean     not null default false,
   status        text        not null default 'pending',
   reject_reason text,
@@ -94,10 +124,12 @@ create table kadre.submissions (
   reviewed_at   timestamptz,
   printed_at    timestamptz,
   copies        integer     not null default 1,
+  school_id     uuid,
   constraint submissions_pkey primary key (id),
   constraint submissions_ref_key unique (ref),
   constraint submissions_wave_txn_norm_key unique (wave_txn_norm),
   constraint submissions_photo_id_fkey foreign key (photo_id) references kadre.files (id),
+  constraint submissions_school_id_fkey foreign key (school_id) references kadre.schools (id),
   constraint submissions_receipt_id_fkey foreign key (receipt_id) references kadre.files (id),
   constraint submissions_status_check check (status in ('pending', 'approved', 'rejected', 'printed')),
   constraint submissions_copies_chk check (copies >= 1 and copies <= 30)
@@ -116,6 +148,8 @@ create table kadre.rate_events (
 
 create index submissions_created_at_idx on kadre.submissions (created_at desc);
 create index submissions_status_class_name_last_name_idx on kadre.submissions (status, class_name, last_name);
+create index submissions_school_id_idx on kadre.submissions (school_id);
+create index school_payments_school_id_idx on kadre.school_payments (school_id, created_at desc);
 create index rate_events_kind_key_created_at_idx on kadre.rate_events (kind, key, created_at desc);
 
 -- ---------- Sécurité ----------
@@ -127,6 +161,8 @@ alter table kadre.settings    enable row level security;
 alter table kadre.files       enable row level security;
 alter table kadre.submissions enable row level security;
 alter table kadre.rate_events enable row level security;
+alter table kadre.schools     enable row level security;
+alter table kadre.school_payments enable row level security;
 
 -- Rôles présents en production, créés ici sans mot de passe (connexion par mot de passe impossible tant qu'il n'est pas défini)
 do $$
@@ -144,7 +180,8 @@ alter role kadre_web set search_path = kadre;
 
 grant usage on schema kadre to kadre_app, kadre_web;
 grant select, insert, update, delete
-  on kadre.admin, kadre.settings, kadre.files, kadre.submissions, kadre.rate_events
+  on kadre.admin, kadre.settings, kadre.files, kadre.submissions, kadre.rate_events,
+     kadre.schools, kadre.school_payments
   to kadre_app, kadre_web;
 grant select on kadre.secrets to kadre_app, kadre_web;
 grant select, usage on sequence kadre.rate_events_id_seq to kadre_app, kadre_web;

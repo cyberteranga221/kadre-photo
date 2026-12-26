@@ -33,7 +33,7 @@ export default function Login() {
   }
 
   return (
-    <AuthShell title="Photo Ma · Admin" sub="Espace réservé">
+    <AuthShell title="Espace admin" sub="Entre ton mot de passe pour continuer.">
       <form onSubmit={go} className="space-y-4">
         <div>
           <label className="label" htmlFor="password">Mot de passe</label>

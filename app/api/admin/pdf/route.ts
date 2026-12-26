@@ -1,4 +1,4 @@
-import { sql, getSettings } from "@/lib/db";
+import { sql } from "@/lib/db";
 import { isAdmin } from "@/lib/session";
 import { json, sameOrigin } from "@/lib/security";
 import { buildPdf, type PdfRow } from "@/lib/pdf";
@@ -13,14 +13,15 @@ export async function POST(req: Request) {
   if (!ids.length || ids.length > 1500 || !ids.every((i) => /^[0-9a-f-]{36}$/i.test(i)))
     return json({ error: "Sélection invalide" }, 400);
   const rows = await sql<PdfRow[]>`
-    select id, first_name, last_name, class_name, photo_id, ref, copies from kadre.submissions
-    where id in ${sql(ids)} and status in ('approved', 'printed')`;
+    select s.id, s.first_name, s.last_name, coalesce(sc.name, '') as school, s.photo_id, s.ref, s.copies
+    from kadre.submissions s left join kadre.schools sc on sc.id = s.school_id
+    where s.id in ${sql(ids)} and s.status in ('approved', 'printed')`;
   if (!rows.length) return json({ error: "Aucune photo validée dans la sélection." }, 400);
-  const s = await getSettings();
+  const schools = [...new Set(rows.map((r) => r.school))];
   const bytes = await buildPdf(rows, {
     labels: body.labels !== false,
     index: body.index !== false,
-    title: `${s.school_name} — ${rows.length} élève${rows.length > 1 ? "s" : ""}`,
+    title: `${schools.length === 1 && schools[0] ? schools[0] : "SunuPhoto"} — ${rows.length} élève${rows.length > 1 ? "s" : ""}`,
   });
   if (body.markPrinted) {
     await sql`update kadre.submissions set status = 'printed', printed_at = now()
