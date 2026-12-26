@@ -61,7 +61,7 @@ export default function Frame({ children }: { children: React.ReactNode }) {
         <I className="relative h-5 w-5 shrink-0" />
         <span className={`relative flex-1 truncate ${slim ? "sr-only" : ""}`}>{t}</span>
         {n ? (
-          <span className={slim ? "absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#ffc14d]" : `relative rounded-md px-1.5 text-xs font-bold leading-5 tabular-nums ${on(href) ? "bg-white text-brand" : "bg-white/15 text-white"}`}>
+          <span className={slim ? "absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-sun" : `relative rounded-md px-1.5 text-xs font-bold leading-5 tabular-nums ${on(href) ? "bg-white text-brand" : "bg-white/15 text-white"}`}>
             {slim ? <span className="sr-only">{n}</span> : n}
           </span>
         ) : null}

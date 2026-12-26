@@ -3,7 +3,7 @@ import { Logo } from "./Logo";
 /** Page de connexion ou d'installation de l'espace admin. */
 export default function AuthShell({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   return (
-    <main className="grid min-h-dvh place-items-center bg-brand px-4 py-10">
+    <main className="grid min-h-dvh place-items-center banner px-4 py-10">
       <div className="w-full max-w-md">
         <Logo invert />
         <div className="animate-page mt-6 rounded-2xl bg-white p-6 shadow-2xl sm:p-7">

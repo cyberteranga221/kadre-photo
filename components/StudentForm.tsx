@@ -289,11 +289,12 @@ export default function StudentForm({ school, wave, express }: Props) {
             ) : (
               <>
                 <div className={`rounded-xl p-5 text-center transition-colors sm:p-7 ${errors.photo ? "bg-danger-50" : "bg-paper"}`}>
-                  <svg viewBox="0 0 35 45" className="mx-auto w-28 rounded-lg bg-brand text-white" aria-hidden="true">
-                    <path d="M3 8V3h5M32 8V3h-5M3 37v5h5M32 37v5h-5" fill="none" stroke="currentColor" strokeWidth=".8" strokeLinecap="round" />
-                    <circle cx="17.500" cy="18" r="6.200" fill="currentColor" /><path d="M6.500 38.500c.8-7.500 5-11 11-11s10.200 3.500 11 11z" fill="currentColor" />
-                  </svg>
-                  <div className="mx-auto mt-6 grid max-w-md gap-3 sm:grid-cols-2">
+                  <div className="marked marked-lit mx-auto block w-32">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/photos/id-2.webp" alt="Exemple de bonne photo : de face, mur clair" width={280} height={360} className="w-full" /><i /><i /><i /><i />
+                  </div>
+                  <p className="mt-4 text-sm font-semibold text-muted">Exemple de bonne photo</p>
+                  <div className="mx-auto mt-5 grid max-w-md gap-3 sm:grid-cols-2">
                     <button type="button" onClick={shoot} className="btn btn-primary min-h-13"><ICamera /> Prendre une photo</button>
                     <label className="btn btn-ghost min-h-13 focus-within:ring-3 focus-within:ring-brand/40"><IImage /> Choisir une photo<FileInput id="photo" onFile={pick} /></label>
                   </div>

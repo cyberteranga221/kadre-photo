@@ -5,9 +5,9 @@ import { Logo } from "./Logo";
 /** En-tête et pied de page des pages publiques. */
 export default function Shell({ children, follow = true, home = false }: { children: React.ReactNode; follow?: boolean; home?: boolean }) {
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 bg-brand text-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+    <div className={`flex min-h-dvh flex-col ${home ? "bg-night text-white" : ""}`}>
+      <header className="sticky top-0 z-30 bg-night text-white">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link href="/" aria-label="SunuPhoto, accueil"><Logo invert /></Link>
           <nav aria-label="Menu" className="flex items-center gap-1">
             {home ? (
@@ -21,11 +21,11 @@ export default function Shell({ children, follow = true, home = false }: { child
         </div>
       </header>
       <main className="flex flex-1 flex-col">{children}</main>
-      <footer className="bg-ink text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-10 gap-y-5 px-4 py-8 sm:px-6">
+      <footer className="border-t border-white/10 bg-night text-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-10 gap-y-5 px-4 py-8 sm:px-6">
           <div>
             <Logo invert />
-            <p className="mt-3 max-w-sm text-sm text-white/70">Les photos servent uniquement à l&apos;impression des photos d&apos;identité.</p>
+            <p className="mt-3 max-w-sm text-sm text-white/70">Vos photos servent uniquement à l&apos;impression de vos photos d&apos;identité.{home ? " Portraits de cette page : modèles, Pexels." : ""}</p>
           </div>
           <nav aria-label="Pied de page" className="flex flex-wrap gap-x-6 gap-y-1 font-semibold">
             <Link href="/" className="py-2 text-white/85 hover:text-white">Accueil</Link>
@@ -40,10 +40,10 @@ export default function Shell({ children, follow = true, home = false }: { child
 /** Bandeau bleu des pages intérieures. */
 export function Banner({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <section className="bg-brand text-white">
-      <div className="mx-auto max-w-2xl px-4 pb-16 pt-3 sm:px-6 sm:pb-20 sm:pt-7">
-        <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-balance sm:text-4xl">{title}</h1>
-        {children ? <p className="mt-2 text-white/85 sm:text-lg">{children}</p> : null}
+    <section className="banner text-white">
+      <div className="mx-auto max-w-2xl px-4 pb-16 pt-7 sm:px-6 sm:pb-20 sm:pt-12">
+        <h1 className="display text-[1.9rem] text-balance sm:text-5xl">{title}</h1>
+        {children ? <p className="mt-3 text-haze sm:text-lg">{children}</p> : null}
       </div>
     </section>
   );
