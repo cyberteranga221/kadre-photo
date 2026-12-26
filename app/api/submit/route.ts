@@ -17,7 +17,8 @@ export async function POST(req: Request) {
   } catch {
     return json({ error: "Formulaire illisible." }, 400);
   }
-  if (form.get("website")) return json({ ok: true, ref: "SP-00000" }); // pot de miel anti-robot
+  // Champ piège invisible. Un remplissage automatique peut le toucher : on le dit, plutôt que de faire croire à un envoi réussi.
+  if (form.get("website")) return json({ error: "Envoi refusé. Rechargez la page et remplissez le formulaire à la main." }, 400);
 
   const school = await getSchool(String(form.get("school") || ""));
   if (!school) return json({ error: "École introuvable. Vérifiez le lien reçu." }, 404);

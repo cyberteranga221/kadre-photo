@@ -25,7 +25,7 @@ const nextConfig: NextConfig = {
         // Première adresse partagée aux élèves, avant les liens par école.
         source: "/",
         has: [{ type: "host", value: "auto-ecole-karangue.vercel.app" }],
-        destination: "/auto-ecole-karangue",
+        destination: "https://sunuphoto.vercel.app/auto-ecole-karangue",
         permanent: false,
       },
     ];
