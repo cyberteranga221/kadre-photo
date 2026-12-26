@@ -1,0 +1,17 @@
+# Dépendances et build
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Secrets : ne jamais publier
+.env
+.env.*
+!.env.example
+*.pem
+
+# Divers
+.vercel/
+.DS_Store
+*.log
