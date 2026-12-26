@@ -17,9 +17,9 @@ const AVOID = [
   { src: "non-penche", t: "Tête penchée", d: "Tenez-vous droit, de face." },
 ];
 const PERKS = [
-  ["Un lien à votre nom", "Partagez-le dans le groupe WhatsApp. Chaque élève envoie sa photo quand il veut."],
+  ["Un lien à votre nom", "École, entreprise, club : partagez-le dans le groupe WhatsApp. Chacun envoie sa photo quand il veut."],
   ["Des tirages triés", "Les photos arrivent classées, avec la feuille de distribution."],
-  ["Le paiement à votre façon", "Vos élèves paient à l'école, ou en ligne par Wave."],
+  ["Le paiement à votre façon", "Chacun paie sur place, ou en ligne par Wave."],
 ];
 
 export default async function Home() {
@@ -28,7 +28,11 @@ export default async function Home() {
   const open = expressOpen(s);
   // Premier prix possible : retrait, ou quartier le moins cher.
   const from = open ? x.price + (x.pickup ? 0 : Math.min(...x.zones.map((z) => z.fee))) : 0;
-  const ask = contact_phone ? `https://wa.me/${whatsapp(contact_phone)}?text=${encodeURIComponent("Bonjour, je souhaite un lien SunuPhoto pour mon école.")}` : null;
+  const write = (text: string) => (contact_phone ? `https://wa.me/${whatsapp(contact_phone)}?text=${encodeURIComponent(text)}` : null);
+  const ask = write("Bonjour, je souhaite un lien SunuPhoto pour mon groupe.");
+  // Commande individuelle : en ligne si elle est ouverte, sinon par WhatsApp.
+  const order = open ? "/photo-urgente" : write("Bonjour, je voudrais commander des photos d'identité.");
+  const away = open ? {} : { target: "_blank", rel: "noopener noreferrer" };
 
   return (
     <Shell home>
@@ -42,17 +46,17 @@ export default async function Home() {
               <span className="rise" style={{ animationDelay: ".16s" }}><span className="marked">photo d&apos;identité<i /><i /><i /><i /></span></span>
             </h1>
             <p className="mt-7 max-w-xl text-lg text-haze sm:text-xl">
-              Prenez-la avec votre téléphone. Nous la cadrons, nous l&apos;imprimons et votre école vous la remet.
+              Pour un dossier, un examen, un permis ou un badge. Prenez-la avec votre téléphone, nous la cadrons et nous l&apos;imprimons.
             </p>
-            <div className="mt-8 max-w-xl"><SchoolCode hero /></div>
-            {open ? (
-              <Link href="/photo-urgente" className="group mt-3 flex max-w-xl items-center gap-4 rounded-2xl bg-brand p-4 font-semibold transition-colors hover:bg-brand-700">
-                <IBolt className="h-6 w-6 shrink-0 text-sun" />
-                <span className="flex-1"><b className="block text-lg leading-tight">Besoin de photos en urgence ?</b>
-                  <span className="text-white/85">{x.copies} photos à partir de {new Intl.NumberFormat("fr-FR").format(from)} FCFA{x.delay ? `, ${x.delay}` : ""}</span></span>
-                <IArrowRight className="h-6 w-6 shrink-0 transition-transform group-hover:translate-x-1" />
-              </Link>
+            {order ? (
+              <a href={order} {...away} className="group mt-8 flex max-w-xl items-center gap-4 rounded-2xl bg-sun p-4 text-night transition-colors hover:bg-[#ffd070] sm:p-5">
+                {open ? <IBolt className="h-7 w-7 shrink-0" /> : <IChat className="h-7 w-7 shrink-0" />}
+                <span className="flex-1"><b className="block text-xl leading-tight sm:text-2xl">Commander mes photos</b>
+                  <span className="mt-0.5 block font-medium">{open ? `${x.copies} photos à partir de ${new Intl.NumberFormat("fr-FR").format(from)} FCFA${x.delay ? `, ${x.delay}` : ""}` : "Écrivez-nous sur WhatsApp"}</span></span>
+                <IArrowRight className="h-7 w-7 shrink-0 transition-transform group-hover:translate-x-1" />
+              </a>
             ) : null}
+            <div className={`max-w-xl ${order ? "mt-5" : "mt-8"}`}><SchoolCode hero /></div>
             <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-haze">
               {["Sans compte à créer", "Chaque photo est contrôlée"].map((t) => <li key={t} className="flex items-center gap-2"><ICheck className="h-4 w-4 text-sun" />{t}</li>)}
             </ul>
@@ -89,16 +93,16 @@ export default async function Home() {
         </div>
       </section>
 
-      <section id="ecoles" className="scroll-mt-16 bg-brand">
+      <section id="groupes" className="scroll-mt-16 bg-brand">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-14 px-4 py-20 sm:px-6 md:py-28 lg:grid-cols-[1.1fr_1fr]">
           <div>
-            <h2 className="display text-[2.1rem] text-balance sm:text-5xl">Toute l&apos;école, sans organiser de séance photo</h2>
+            <h2 className="display text-[2.1rem] text-balance sm:text-5xl">Tout un groupe, sans organiser de séance photo</h2>
             <dl className="mt-10 grid gap-7">
               {PERKS.map(([t, d]) => <div key={t} className="border-t border-white/25 pt-5"><dt className="text-xl font-bold">{t}</dt><dd className="mt-1 text-white/85">{d}</dd></div>)}
             </dl>
             {ask ? (
               <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
-                <a className="btn btn-sun min-h-14 whitespace-normal px-5 sm:px-7 sm:text-lg" href={ask} target="_blank" rel="noopener noreferrer"><IChat /> Demander un lien pour mon école</a>
+                <a className="btn btn-sun min-h-14 whitespace-normal px-5 sm:px-7 sm:text-lg" href={ask} target="_blank" rel="noopener noreferrer"><IChat /> Demander un lien pour mon groupe</a>
                 <span className="text-white/85">WhatsApp : {contact_phone}</span>
               </div>
             ) : null}
@@ -109,7 +113,7 @@ export default async function Home() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {[1, 6, 5, 8].map((n) => <img key={n} src={`/photos/id-${n}.webp`} alt="" width={280} height={360} loading="lazy" className="w-full" />)}
               </div>
-              <div className="flex items-center gap-3 px-3 py-3"><Mark className="h-9 w-auto fill-brand" /><span className="leading-tight"><b className="block">Votre école, photos d&apos;identité</b><span className="text-sm text-muted">{new URL(SITE).host}/votre-ecole</span></span></div>
+              <div className="flex items-center gap-3 px-3 py-3"><Mark className="h-9 w-auto fill-brand" /><span className="leading-tight"><b className="block">Votre groupe, photos d&apos;identité</b><span className="text-sm text-muted">{new URL(SITE).host}/votre-groupe</span></span></div>
               <p className="px-3 pb-3">Bonjour à tous, envoyez votre photo avec ce lien avant vendredi.</p>
             </div>
             <div className="mt-3 w-fit rounded-3xl rounded-bl-md bg-night px-5 py-3">C&apos;est envoyé, merci !</div>
@@ -122,8 +126,11 @@ export default async function Home() {
         <Wall className="end-wall" />
         <div className="relative mx-auto max-w-3xl px-4 py-28 text-center sm:px-6 md:py-40">
           <h2 className="display text-[2.6rem] sm:text-7xl">À vous de poser</h2>
-          <p className="mx-auto mt-5 max-w-lg text-lg text-haze sm:text-xl">Ouvrez le lien de votre école, ou entrez son code.</p>
-          <a href="#code" className="btn btn-sun mt-8 min-h-14 px-8 text-lg">Envoyer ma photo <IArrowRight /></a>
+          <p className="mx-auto mt-5 max-w-lg text-lg text-balance text-haze sm:text-xl">Commandez pour vous, ou entrez le code de votre groupe.</p>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            {order ? <a href={order} {...away} className="btn btn-sun min-h-14 px-8 text-lg">Commander mes photos <IArrowRight /></a> : null}
+            <a href="#code" className={`btn min-h-14 px-8 text-lg ${order ? "border-white/40 hover:bg-white/10" : "btn-sun"}`}>J&apos;ai un code</a>
+          </div>
         </div>
       </section>
     </Shell>

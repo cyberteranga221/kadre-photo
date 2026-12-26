@@ -6,6 +6,7 @@ import { id } from "./Wall";
 
 /** Vraies photos passées dans l'outil du site. x, y, w : cadrage trouvé, en part de la largeur de l'image. r : hauteur / largeur. */
 const PEOPLE = [
+  { raw: 5, id: 16, x: 0.1955, y: 0.0057, w: 0.6098, r: 1.2485, bg: "#bcbab6" },
   { raw: 1, id: 3, x: 0.3076, y: 0.1532, w: 0.4126, r: 1.5, bg: "#efebe8" },
   { raw: 2, id: 11, x: 0.2645, y: 0.0105, w: 0.256, r: 2 / 3, bg: "#86d3f2" },
   { raw: 3, id: 7, x: 0.3077, y: 0.2586, w: 0.4029, r: 1.5, bg: "#b9c4cd" },

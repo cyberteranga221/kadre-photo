@@ -6,7 +6,7 @@ import StudentForm from "@/components/StudentForm";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Photo d'identité urgente",
+  title: "Commandez vos photos d'identité",
   description: "Envoyez votre photo depuis votre téléphone. Nous la cadrons au format 3,5 × 4,5 cm, l'imprimons et vous la livrons.",
 };
 
@@ -17,7 +17,7 @@ export default async function UrgentPage() {
   const how = x.zones.length ? (x.pickup ? "livrées chez vous ou à retirer" : "livrées chez vous") : "à retirer sur place";
   return (
     <Shell>
-      <Banner title="Photo d'identité urgente">
+      <Banner title="Commandez vos photos d'identité">
         {open
           ? `${x.copies} photo${x.copies > 1 ? "s" : ""} de 3,5 × 4,5 cm, ${how}.${x.delay ? ` Délai : ${x.delay}.` : ""}`
           : "Vos photos imprimées sans vous déplacer."}
@@ -31,8 +31,8 @@ export default async function UrgentPage() {
           />
         ) : (
           <div className="py-10">
-            <h2 className="text-2xl font-extrabold">Ce service n&apos;est pas ouvert pour le moment</h2>
-            <p className="mt-2 text-muted">Si vous êtes élève, utilisez le lien envoyé par votre école.</p>
+            <h2 className="text-2xl font-extrabold">Les commandes en ligne sont fermées pour le moment</h2>
+            <p className="mt-2 text-muted">Si votre école ou votre groupe a un lien SunuPhoto, vous pouvez l&apos;utiliser.</p>
             {s.contact_phone ? (
               <a className="btn btn-primary mt-6" href={`https://wa.me/${whatsapp(s.contact_phone)}`} target="_blank" rel="noopener noreferrer">Nous écrire sur WhatsApp</a>
             ) : null}

@@ -5,8 +5,8 @@ import { id } from "./Wall";
 
 const STEPS = [
   { t: "Un visage, bien cadré", d: "Notre outil trouve le visage et le place au bon endroit. Nous contrôlons ensuite chaque photo, une par une." },
-  { t: "Avec toute l'école", d: "Les photos des autres élèves la rejoignent sur la planche, dans l'ordre des noms." },
-  { t: "Imprimée au vrai format", d: "3,5 × 4,5 cm, avec la feuille de distribution pour remettre à chacun les siennes." },
+  { t: "Seul ou en groupe", d: "Commandez pour vous, ou réunissez toute une école, une équipe ou une entreprise." },
+  { t: "Imprimée au vrai format", d: "3,5 × 4,5 cm, prête à coller sur votre dossier." },
 ];
 // 5 × 6 comme la vraie feuille A4 : deux photos par élève. La grande est au centre.
 const TILES = [2, 2, 4, 4, 6, 6, 5, 5, 9, 9, 3, 3, 1, 1, 10, 10, 7, 7, 8, 8, 12, 12, 11, 11, 13, 13, 14, 14, 15, 15];

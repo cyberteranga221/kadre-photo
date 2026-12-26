@@ -9,7 +9,7 @@ type Res = { status: string; first_name: string; school: string | null; kind: st
 const STAGES = [
   { t: "Demande reçue", d: "Votre photo va être contrôlée." },
   { t: "Photo validée", d: "Elle part à l'impression." },
-  { t: "Photos imprimées", d: "Vous pouvez les récupérer auprès de votre école." },
+  { t: "Photos imprimées", d: "Vous pouvez les récupérer là où vous avez reçu le lien." },
 ];
 const EXPRESS = (pickup: boolean) => [
   ...STAGES.slice(0, 2),
@@ -71,12 +71,12 @@ export default function Suivi() {
         {res ? (
           <div className="animate-page mt-8 border-t border-line pt-8" role="status">
             <h2 className="text-2xl font-extrabold tracking-tight">{res.first_name}</h2>
-            {res.school || express ? <p className="text-muted">{res.school ?? "Photo urgente"}</p> : null}
+            {res.school || express ? <p className="text-muted">{res.school ?? "Commande directe"}</p> : null}
             {res.status === "rejected" ? (
               <div className="mt-5 rounded-lg bg-danger-50 p-4 text-danger">
                 <p className="font-bold">Votre demande a été refusée</p>
                 {res.reject_reason ? <p className="mt-1">Motif : {res.reject_reason}</p> : null}
-                <p className="mt-1">{express ? "Contactez-nous si vous avez déjà payé." : "Vous pouvez envoyer une nouvelle photo avec le lien de votre école."}</p>
+                <p className="mt-1">{express ? "Contactez-nous si vous avez déjà payé." : "Vous pouvez envoyer une nouvelle photo avec le même lien."}</p>
               </div>
             ) : (
               <ol className="mt-6">

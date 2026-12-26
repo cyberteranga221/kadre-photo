@@ -24,12 +24,12 @@ export default async function SchoolPage({ params }: P) {
   return (
     <Shell>
       <Banner title="Envoyez votre photo d'identité">
-        {school.name} : {school.copies} photo{plural} de 3,5 × 4,5 cm par élève.{" "}
-        {school.online_payment ? "Le paiement se fait par Wave." : "Le paiement se fait à l'école, rien à payer ici."}
+        {school.name} : {school.copies} photo{plural} de 3,5 × 4,5 cm par personne.{" "}
+        {school.online_payment ? "Le paiement se fait par Wave." : "Le paiement se fait sur place, rien à payer ici."}
       </Banner>
       <Card>
         {school.message ? (
-          <p className="mb-8 whitespace-pre-line rounded-lg bg-warn-50 p-4 text-warn"><b>Message de l&apos;école.</b> {school.message}</p>
+          <p className="mb-8 whitespace-pre-line rounded-lg bg-warn-50 p-4 text-warn"><b>À savoir.</b> {school.message}</p>
         ) : null}
         {isOpen(school, s) ? (
           <StudentForm
@@ -40,7 +40,7 @@ export default async function SchoolPage({ params }: P) {
         ) : (
           <div className="py-10">
             <h2 className="text-2xl font-extrabold">Les envois sont fermés pour le moment</h2>
-            <p className="mt-2 text-muted">Renseignez-vous auprès de votre école pour connaître la date de réouverture.</p>
+            <p className="mt-2 text-muted">Renseignez-vous auprès de {school.name} pour connaître la date de réouverture.</p>
           </div>
         )}
       </Card>

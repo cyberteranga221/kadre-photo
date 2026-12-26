@@ -8,8 +8,8 @@ const display = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
-  title: { default: "SunuPhoto : photos d'identité pour les écoles", template: "%s | SunuPhoto" },
-  description: "L'élève envoie sa photo depuis son téléphone. Elle est cadrée au format 3,5 × 4,5 cm, imprimée et remise à l'école.",
+  title: { default: "SunuPhoto : vos photos d'identité depuis votre téléphone", template: "%s | SunuPhoto" },
+  description: "Envoyez votre photo depuis votre téléphone. Nous la cadrons au format 3,5 × 4,5 cm et nous l'imprimons. Pour vous, votre école ou votre groupe.",
   icons: { icon: "/icon.svg", apple: "/apple-icon.png" },
   // Aperçu affiché quand le lien est partagé (WhatsApp, Facebook).
   openGraph: { siteName: "SunuPhoto", locale: "fr_FR", type: "website", images: [{ url: "/og.png", width: 1200, height: 630, alt: "SunuPhoto" }] },

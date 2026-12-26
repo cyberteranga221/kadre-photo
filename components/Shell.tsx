@@ -13,7 +13,7 @@ export default function Shell({ children, follow = true, home = false }: { child
             {home ? (
               <>
                 <a href="#etapes" className="rounded-lg px-3 py-2 font-semibold text-white/85 transition-colors hover:text-white max-md:hidden">Comment ça marche</a>
-                <a href="#ecoles" className="rounded-lg px-3 py-2 font-semibold text-white/85 transition-colors hover:text-white max-md:hidden">Pour les écoles</a>
+                <a href="#groupes" className="rounded-lg px-3 py-2 font-semibold text-white/85 transition-colors hover:text-white max-md:hidden">Pour les groupes</a>
               </>
             ) : null}
             {follow ? <Link href="/suivi" className="btn btn-sm border-white/40 hover:bg-white/10 sm:ml-2"><ISearch className="h-4 w-4" /> Suivre<span className="-ml-1 max-sm:sr-only"> ma demande</span></Link> : null}
@@ -25,7 +25,7 @@ export default function Shell({ children, follow = true, home = false }: { child
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-10 gap-y-5 px-4 py-8 sm:px-6">
           <div>
             <Logo invert />
-            <p className="mt-3 max-w-sm text-sm text-white/70">Vos photos servent uniquement à l&apos;impression de vos photos d&apos;identité.{home ? " Portraits de cette page : modèles, Pexels." : ""}</p>
+            <p className="mt-3 max-w-sm text-sm text-white/70">Vos photos servent uniquement à l&apos;impression de vos photos d&apos;identité.{home ? " Portraits de cette page : modèles." : ""}</p>
           </div>
           <nav aria-label="Pied de page" className="flex flex-wrap gap-x-6 gap-y-1 font-semibold">
             <Link href="/" className="py-2 text-white/85 hover:text-white">Accueil</Link>

@@ -425,7 +425,7 @@ export default function StudentForm({ school, wave, express }: Props) {
               {([
                 ["Nom", `${info.first_name} ${info.last_name}`, "infos"],
                 ["Téléphone", info.phone, "infos"],
-                express ? ["Réception", zone ? `${zone}, ${address}` : `Retrait, ${express.pickup}`, "livraison"] : ["École", school.name, null],
+                express ? ["Réception", zone ? `${zone}, ${address}` : `Retrait, ${express.pickup}`, "livraison"] : ["Pour", school.name, null],
                 ...(school.online ? [["Payé par Wave", fcfa(price), "paiement"]] : []),
               ] as [string, string, Step | null][]).map(([k, v, to]) => (
                 <div key={k}>
@@ -493,7 +493,7 @@ function Success({ school, pickup, code, photo, onCopy, copied }: { school: Prop
       </h2>
       <p className="mx-auto mt-3 max-w-md text-lg text-muted">
         Votre photo va être contrôlée puis imprimée.{" "}
-        {pickup === undefined ? `Vous récupérerez vos tirages auprès de votre école, ${school.name}.`
+        {pickup === undefined ? `Vous récupérerez vos tirages auprès de ${school.name}.`
           : pickup ? `Nous vous appelons dès qu'elle est prête. Retrait : ${pickup}.` : "Gardez votre téléphone allumé, nous vous appelons pour la livraison."}
       </p>
       <div className="mt-7 rounded-xl bg-brand-50 p-5">
