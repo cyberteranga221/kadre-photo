@@ -1,4 +1,6 @@
-import { getSettings } from "@/lib/db";
+import Link from "next/link";
+import { expressOpen, getSettings } from "@/lib/db";
+import { whatsapp } from "@/lib/site";
 import Shell from "@/components/Shell";
 import PhotoSpec from "@/components/PhotoSpec";
 import SchoolCode from "@/components/SchoolCode";
@@ -12,14 +14,11 @@ const STEPS = [
   { I: IPrinter, t: "Les photos arrivent à l'école", d: "Chaque photo est contrôlée, imprimée, puis remise avec une feuille de distribution par nom." },
 ];
 
-/** 77 123 45 67 → 221771234567 (numéro sénégalais par défaut) */
-function whatsapp(phone: string) {
-  const d = phone.replace(/\D/g, "").replace(/^00/, "");
-  return d.length === 9 ? `221${d}` : d;
-}
-
 export default async function Home() {
-  const { contact_phone } = await getSettings();
+  const s = await getSettings();
+  const { contact_phone, express: x } = s;
+  // Premier prix possible : retrait, ou quartier le moins cher.
+  const from = x.price + (x.pickup ? 0 : Math.min(...x.zones.map((z) => z.fee)));
   return (
     <Shell>
       <section className="bg-brand text-white">
@@ -45,6 +44,20 @@ export default async function Home() {
           <SchoolCode />
         </div>
       </section>
+
+      {expressOpen(s) ? (
+        <section className="border-b border-line">
+          <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
+            <div>
+              <h2 className="text-2xl font-extrabold tracking-tight">Besoin de photos en urgence ?</h2>
+              <p className="mt-2 max-w-xl text-muted">
+                {x.copies} photo{x.copies > 1 ? "s" : ""} d&apos;identité à partir de {new Intl.NumberFormat("fr-FR").format(from)} FCFA, {!x.zones.length ? "à retirer sur place" : x.pickup ? "à retirer ou livrées chez vous" : "livrées chez vous"}.{x.delay ? ` Délai : ${x.delay}.` : ""}
+              </p>
+            </div>
+            <Link href="/photo-urgente" className="btn btn-primary shrink-0">Commander mes photos</Link>
+          </div>
+        </section>
+      ) : null}
 
       <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-16">
         <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Pour les écoles et auto-écoles</h2>

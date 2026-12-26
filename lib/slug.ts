@@ -1,5 +1,5 @@
 /** Adresses déjà prises par le site : une école ne peut pas les utiliser. */
-const RESERVED = new Set(["admin", "api", "suivi", "e", "ecole", "ecoles"]);
+const RESERVED = new Set(["admin", "api", "suivi", "e", "ecole", "ecoles", "photo-urgente", "urgent"]);
 
 /** « Auto-École du Plateau » → « auto-ecole-du-plateau » */
 export function slugify(s: string) {

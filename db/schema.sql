@@ -41,7 +41,7 @@ create table kadre.secrets (
   constraint secrets_id_check check (id = 1)
 );
 
--- Réglages du site. Seuls wave_* et contact_phone servent encore ;
+-- Réglages du site. Seuls wave_*, contact_phone et les colonnes suivantes servent encore ;
 -- le reste date d'avant la table des écoles.
 create table kadre.settings (
   id                 integer     not null default 1,
@@ -57,6 +57,10 @@ create table kadre.settings (
   wave_link          text        not null default '',
   offers             jsonb       not null default '[{"price": 500, "copies": 2}, {"price": 1000, "copies": 4}]',
   contact_phone      text        not null default '',
+  notify_email       text        not null default '', -- e-mail de l'admin, jamais public
+  admin_seen_at      timestamptz,                     -- dernière visite de l'admin
+  notified_at        timestamptz,                     -- dernier e-mail « nouvelle photo »
+  express            jsonb       not null default '{"enabled": false, "price": 0, "copies": 4, "delay": "", "pickup": "", "zones": []}',
   constraint settings_pkey primary key (id),
   constraint settings_id_check check (id = 1),
   constraint settings_price_fcfa_check check (price_fcfa >= 0),
@@ -125,13 +129,17 @@ create table kadre.submissions (
   printed_at    timestamptz,
   copies        integer     not null default 1,
   school_id     uuid,
+  kind             text      not null default 'school', -- express : photo urgente d'un particulier
+  delivery_zone    text,     -- photo urgente : quartier, vide si retrait
+  delivery_address text,
   constraint submissions_pkey primary key (id),
   constraint submissions_ref_key unique (ref),
   constraint submissions_wave_txn_norm_key unique (wave_txn_norm),
   constraint submissions_photo_id_fkey foreign key (photo_id) references kadre.files (id),
   constraint submissions_school_id_fkey foreign key (school_id) references kadre.schools (id),
   constraint submissions_receipt_id_fkey foreign key (receipt_id) references kadre.files (id),
-  constraint submissions_status_check check (status in ('pending', 'approved', 'rejected', 'printed')),
+  constraint submissions_status_check check (status in ('pending', 'approved', 'rejected', 'printed', 'delivered')),
+  constraint submissions_kind_check check (kind in ('school', 'express')),
   constraint submissions_copies_chk check (copies >= 1 and copies <= 30)
 );
 

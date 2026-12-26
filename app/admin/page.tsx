@@ -5,11 +5,12 @@ import { Logo } from "@/components/Logo";
 import Detail from "@/components/admin/Detail";
 import Schools from "@/components/admin/Schools";
 import SettingsPanel from "@/components/admin/SettingsPanel";
-import { ST, api, plural, when, type Payment, type Row, type School, type Status } from "@/components/admin/shared";
+import { ST, api, origin, plural, when, type Payment, type Row, type School, type Status } from "@/components/admin/shared";
 import { ICheck, IExternal, IGrid, ILogout, IPrinter, ISchool, ISearch, ISettings, IX } from "@/components/Icons";
 
 type Tab = "list" | "schools" | "settings";
-const FILTERS = ["pending", "approved", "printed", "rejected", "all"] as const;
+const FILTERS = ["pending", "approved", "printed", "delivered", "rejected", "all"] as const;
+const URGENT = "express"; // valeur du filtre d'écoles pour les photos urgentes
 const PER_SHEET = 30; // photos par feuille A4 (voir lib/pdf.ts)
 
 export default function Admin() {
@@ -51,14 +52,17 @@ export default function Admin() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    // Page cachée : on ne demande rien, sinon le site croirait que tu regardes et n'enverrait pas d'e-mail.
+    const look = () => { if (document.visibilityState === "visible") load(); };
+    const t = setInterval(look, 15000);
+    document.addEventListener("visibilitychange", look);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", look); };
   }, [load]);
 
   const byId = useMemo(() => new Map(schools.map((s) => [s.id, s])), [schools]);
-  const scoped = useMemo(() => rows.filter((r) => !school || r.school_id === school), [rows, school]);
+  const scoped = useMemo(() => rows.filter((r) => !school || (school === URGENT ? r.kind === "express" : r.school_id === school)), [rows, school]);
   const counts = useMemo(() => {
-    const c = { pending: 0, approved: 0, printed: 0, rejected: 0, all: scoped.length };
+    const c = { pending: 0, approved: 0, printed: 0, delivered: 0, rejected: 0, all: scoped.length };
     for (const r of scoped) c[r.status]++;
     return c;
   }, [scoped]);
@@ -77,17 +81,19 @@ export default function Admin() {
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return scoped.filter(
+    const found = scoped.filter(
       (r) => (filter === "all" || r.status === filter) &&
         (!s || `${r.first_name} ${r.last_name} ${r.first_name} ${r.ref} ${r.wave_txn || ""} ${r.phone}`.toLowerCase().includes(s)),
     );
+    // Les photos urgentes passent devant.
+    return [...found.filter((r) => r.kind === "express"), ...found.filter((r) => r.kind !== "express")];
   }, [scoped, filter, q]);
 
   async function setStatus(r: Row, status: Status, reason?: string) {
     const { error } = await api(`/api/admin/submissions/${r.id}`, "PATCH", { status, reason });
     if (error) return flash(error);
     setRows((x) => x.map((y) => (y.id === r.id ? { ...y, status, reject_reason: reason || null } : y)));
-    flash(status === "approved" ? "Photo validée" : status === "rejected" ? "Demande refusée" : "Remise à vérifier");
+    flash(status === "approved" ? "Photo validée" : status === "rejected" ? "Demande refusée" : status === "delivered" ? "Commande terminée" : "Remise à vérifier");
   }
 
   async function bulk(status: Status) {
@@ -193,8 +199,9 @@ export default function Admin() {
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:py-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h1 className="text-3xl font-extrabold tracking-tight">Demandes</h1>
-            <select aria-label="École" value={school} onChange={(e) => { setSchool(e.target.value); setSel(new Set()); }} className="field w-full font-semibold sm:w-72">
-              <option value="">Toutes les écoles</option>
+            <select aria-label="Provenance" value={school} onChange={(e) => { setSchool(e.target.value); setSel(new Set()); }} className="field w-full font-semibold sm:w-72">
+              <option value="">Toutes les demandes</option>
+              {rows.some((r) => r.kind === "express") ? <option value={URGENT}>Photos urgentes</option> : null}
               {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
@@ -203,7 +210,7 @@ export default function Admin() {
             <div className="flex items-center gap-4">
               <IPrinter className="h-8 w-8 shrink-0 text-brand" />
               <div>
-                <h2 className="text-lg font-extrabold">{toPrint.length ? `${plural(toPrint.length, "élève")} à imprimer` : "Rien à imprimer pour l'instant"}</h2>
+                <h2 className="text-lg font-extrabold">{toPrint.length ? `${plural(toPrint.length, "demande")} à imprimer` : "Rien à imprimer pour l'instant"}</h2>
                 <p className="text-muted">{toPrint.length ? `${plural(photos, "photo")} sur ${plural(sheets, "feuille")} A4, triées par nom` : "Valide des demandes pour préparer la prochaine feuille."}</p>
               </div>
             </div>
@@ -222,7 +229,7 @@ export default function Admin() {
 
           <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-              {FILTERS.map((f) => (
+              {FILTERS.filter((f) => f !== "delivered" || rows.some((r) => r.kind === "express")).map((f) => (
                 <button key={f} onClick={() => { setFilter(f); setSel(new Set()); }} aria-pressed={filter === f}
                   className={`flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3.5 text-sm font-semibold ${filter === f ? "bg-ink text-white" : "text-muted hover:bg-white hover:text-ink"}`}>
                   {f === "all" ? "Toutes" : ST[f].label} <span className="tabular-nums opacity-75">{counts[f]}</span>
@@ -271,6 +278,7 @@ export default function Admin() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={`/api/admin/file/${r.photo_id}`} alt="" loading="lazy" className="aspect-[35/45] w-full bg-paper object-cover" />
                     <span className="absolute inset-x-2 bottom-2 flex flex-wrap gap-1 text-xs font-bold">
+                      {r.kind === "express" ? <span className="rounded bg-brand px-2 py-0.5 text-white">Urgent</span> : null}
                       {filter === "all" ? <span className={`rounded px-2 py-0.5 ${ST[r.status].cls}`}>{ST[r.status].label}</span> : null}
                       {doubles.has(r.id) ? <span className="rounded bg-danger px-2 py-0.5 text-white">Doublon ?</span> : null}
                       {!r.face_detected ? <span className="rounded bg-warn-50 px-2 py-0.5 text-warn">Visage ?</span> : null}
@@ -281,7 +289,7 @@ export default function Admin() {
                       onChange={() => setSel((s) => { const n = new Set(s); if (!n.delete(r.id)) n.add(r.id); return n; })} />
                     <span className="min-w-0 text-sm">
                       <span className="block truncate font-bold">{r.last_name} {r.first_name}</span>
-                      {!school ? <span className="block truncate text-muted">{byId.get(r.school_id || "")?.name ?? "Sans école"}</span> : null}
+                      {!school || school === URGENT ? <span className="block truncate text-muted">{origin(r, byId.get(r.school_id || ""))}</span> : null}
                       <span className="block text-muted">{when(r.created_at)}</span>
                     </span>
                   </label>

@@ -11,7 +11,10 @@ const MY = (297 - ROWS * H - (ROWS - 1) * GY) / 2;
 const PER = COLS * ROWS;
 const PX_W = 551, PX_H = 709; // 400 dpi
 
-export type PdfRow = { id: string; first_name: string; last_name: string; school: string; photo_id: string; ref: string; copies: number };
+/** Groupe des commandes de particuliers. */
+export const URGENT = "Photos urgentes";
+
+export type PdfRow = { /** livraison ou retrait, pour une photo urgente */ deliver: string | null; id: string; first_name: string; last_name: string; school: string; photo_id: string; ref: string; copies: number };
 
 type Tile = { kind: "label"; text: string; count: number } | { kind: "photo"; row: PdfRow };
 
@@ -36,6 +39,13 @@ function cell(i: number) {
   return { x, y: PAGE_H - yTop - H * MM };
 }
 
+/** Les polices du PDF ne connaissent que l'alphabet latin courant : ŋ, emojis, etc. feraient échouer tout le PDF. */
+function plain(s: string) {
+  return s
+    .replace(/ŋ/g, "n").replace(/Ŋ/g, "N").replace(/[‘’]/g, "'").replace(/\s+/g, " ")
+    .replace(/[^\x20-\x7e\xa0-\xff—œŒ]/gu, (c) => c.normalize("NFD").replace(/[^\x20-\x7e]/g, ""));
+}
+
 function fit(font: PDFFont, text: string, size: number, max: number) {
   let s = size;
   while (s > 6 && font.widthOfTextAtSize(text, s) > max) s -= 0.5;
@@ -51,7 +61,8 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
 
   // Ordre : école, nom, prénom
   const groups = new Map<string, PdfRow[]>();
-  for (const r of rows) {
+  for (const x of rows) {
+    const r = { ...x, first_name: plain(x.first_name), last_name: plain(x.last_name), school: plain(x.school), deliver: x.deliver && plain(x.deliver) };
     if (!groups.has(r.school)) groups.set(r.school, []);
     groups.get(r.school)!.push(r);
   }
@@ -82,7 +93,7 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
       p.drawRectangle({ x, y, width: W * MM, height: H * MM, color: rgb(0.96, 0.96, 0.94), borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.8 });
       const size = fit(bold, t.text, 15, W * MM - 8);
       p.drawText(t.text, { x: x + (W * MM - bold.widthOfTextAtSize(t.text, size)) / 2, y: y + (H * MM) / 2, size, font: bold, color: rgb(0.08, 0.08, 0.08) });
-      const sub = `${t.count} élève${t.count > 1 ? "s" : ""}`;
+      const sub = `${t.count} ${t.text === URGENT ? "demande" : "élève"}${t.count > 1 ? "s" : ""}`;
       p.drawText(sub, { x: x + (W * MM - reg.widthOfTextAtSize(sub, 8)) / 2, y: y + (H * MM) / 2 - 16, size: 8, font: reg, color: rgb(0.35, 0.35, 0.35) });
       return;
     }
@@ -119,7 +130,7 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
       y -= s + 5;
     };
     line("Feuille de distribution", bold, 16);
-    line(`${opts.title} — ${new Date().toLocaleDateString("fr-FR")}`, reg, 9, rgb(0.4, 0.4, 0.4));
+    line(`${plain(opts.title)} — ${new Date().toLocaleDateString("fr-FR")}`, reg, 9, rgb(0.4, 0.4, 0.4));
     y -= 6;
     let cls = "";
     const seen = new Set<string>();
@@ -134,6 +145,7 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
         }
       }
       line(`p.${w.page} n°${String(w.pos).padStart(2, " ")}   ${w.row.last_name} ${w.row.first_name}   ×${w.row.copies}   (${w.row.ref})`, reg, 9);
+      if (w.row.deliver) for (let d = w.row.deliver; d; d = d.slice(95)) line(`          ${d.slice(0, 95)}`, reg, 9, rgb(0.35, 0.35, 0.35));
     }
   }
   return doc.save();

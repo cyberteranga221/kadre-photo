@@ -22,11 +22,29 @@ function make() {
 export const sql = globalThis.__kadreSql ?? make();
 if (process.env.NODE_ENV !== "production") globalThis.__kadreSql = sql;
 
-export type Settings = { wave_number: string; wave_name: string; wave_link: string; contact_phone: string };
+/** Photo urgente : commande directe d'un particulier, payée par Wave. */
+export type Express = {
+  enabled: boolean;
+  /** Prix des photos, sans la livraison. */
+  price: number;
+  copies: number;
+  delay: string;
+  /** Adresse de retrait ; vide : pas de retrait. */
+  pickup: string;
+  zones: { name: string; fee: number }[];
+};
+export type Settings = { wave_number: string; wave_name: string; wave_link: string; contact_phone: string; express: Express };
 
 export async function getSettings(): Promise<Settings> {
   const [s] = await sql<Settings[]>`
-    select wave_number, wave_name, wave_link, contact_phone from kadre.settings where id = 1`;
+    select wave_number, wave_name, wave_link, contact_phone, express from kadre.settings where id = 1`;
+  return s;
+}
+
+/** Avec l'adresse e-mail de l'admin : ne jamais l'envoyer à une page publique. */
+export async function getAdminSettings(): Promise<Settings & { notify_email: string }> {
+  const [s] = await sql<(Settings & { notify_email: string })[]>`
+    select wave_number, wave_name, wave_link, contact_phone, express, notify_email from kadre.settings where id = 1`;
   return s;
 }
 
@@ -51,7 +69,15 @@ export async function getSchool(slug: string): Promise<School | undefined> {
   return s;
 }
 
+const hasWave = (s: Settings) => !!(s.wave_number || s.wave_link);
+
 /** L'élève peut-il envoyer une demande pour cette école ? */
 export function isOpen(school: School, settings: Settings) {
-  return school.accepting && (!school.online_payment || !!(settings.wave_number || settings.wave_link));
+  return school.accepting && (!school.online_payment || hasWave(settings));
+}
+
+/** Les photos urgentes sont-elles ouvertes et entièrement réglées ? */
+export function expressOpen(s: Settings) {
+  const x = s.express;
+  return x.enabled && x.price > 0 && hasWave(s) && (!!x.pickup || x.zones.length > 0);
 }

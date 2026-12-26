@@ -11,13 +11,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!UUID.test(id)) return json({ error: "Identifiant invalide" }, 400);
   const body = await req.json().catch(() => ({}));
   const status = body.status as string;
-  if (!["pending", "approved", "rejected", "printed"].includes(status)) return json({ error: "Statut invalide" }, 400);
+  if (!["pending", "approved", "rejected", "printed", "delivered"].includes(status)) return json({ error: "Statut invalide" }, 400);
   const reason = status === "rejected" ? String(body.reason || "").slice(0, 200) || null : null;
   const [row] = await sql`
     update kadre.submissions set status = ${status}, reject_reason = ${reason},
       reviewed_at = case when ${status} in ('approved','rejected') then now() else reviewed_at end,
       printed_at = case when ${status} = 'printed' then now() when ${status} = 'pending' then null else printed_at end
-    where id = ${id} returning id, status, reject_reason, reviewed_at, printed_at`;
+    where id = ${id} and (${status} <> 'delivered' or kind = 'express') returning id, status, reject_reason, reviewed_at, printed_at`;
   if (!row) return json({ error: "Introuvable" }, 404);
   return json({ row });
 }

@@ -1,4 +1,6 @@
-import { sql, getSchool, getSettings } from "@/lib/db";
+import { after } from "next/server";
+import { sql, expressOpen, getSchool, getSettings } from "@/lib/db";
+import { notifyExpress, notifySchool } from "@/lib/notify";
 import { hit, ipHash, json, rateLimited, sameOrigin } from "@/lib/security";
 import { processPhoto, processReceipt, ImageError } from "@/lib/images";
 import { submissionSchema, normTxn, titleCase, makeRef } from "@/lib/validate";
@@ -20,18 +22,33 @@ export async function POST(req: Request) {
   // Champ piège invisible. Un remplissage automatique peut le toucher : on le dit, plutôt que de faire croire à un envoi réussi.
   if (form.get("website")) return json({ error: "Envoi refusé. Rechargez la page et remplissez le formulaire à la main." }, 400);
 
-  const school = await getSchool(String(form.get("school") || ""));
-  if (!school) return json({ error: "École introuvable. Vérifiez le lien reçu." }, 404);
-  if (!school.accepting) return json({ error: "Les envois sont fermés pour le moment." }, 403);
-  if (school.online_payment) {
+  // Prix et nombre de photos viennent toujours de nos réglages, jamais du formulaire.
+  let order: { school_id: string | null; copies: number; price: number; online: boolean; zone: string | null; address: string | null };
+  const school = form.get("kind") === "express" ? null : await getSchool(String(form.get("school") || ""));
+  if (form.get("kind") === "express") {
     const s = await getSettings();
-    if (!s.wave_number && !s.wave_link) return json({ error: "Le paiement n'est pas encore configuré." }, 503);
+    if (!expressOpen(s)) return json({ error: "Les photos urgentes sont fermées pour le moment." }, 403);
+    const x = s.express;
+    const zoneName = String(form.get("zone") || "");
+    const zone = x.zones.find((z) => z.name === zoneName);
+    const address = String(form.get("address") || "").trim().slice(0, 200);
+    if (zoneName ? !zone : !x.pickup) return json({ error: "Choisissez comment recevoir vos photos.", fields: { zone: "Choisissez votre quartier" } }, 422);
+    if (zone && address.length < 3) return json({ error: "Vérifiez les champs indiqués.", fields: { address: "Entrez votre adresse" } }, 422);
+    order = { school_id: null, copies: x.copies, price: x.price + (zone?.fee ?? 0), online: true, zone: zone?.name ?? null, address: zone ? address : null };
+  } else {
+    if (!school) return json({ error: "École introuvable. Vérifiez le lien reçu." }, 404);
+    if (!school.accepting) return json({ error: "Les envois sont fermés pour le moment." }, 403);
+    if (school.online_payment) {
+      const s = await getSettings();
+      if (!s.wave_number && !s.wave_link) return json({ error: "Le paiement n'est pas encore configuré." }, 503);
+    }
+    order = { school_id: school.id, copies: school.copies, price: school.price_fcfa, online: school.online_payment, zone: null, address: null };
   }
 
   // Sans reçu Wave, rien ne freine les abus, mais toute une classe peut envoyer
   // depuis le même Wi-Fi. La limite par connexion est donc plus large.
   const key = await ipHash(req);
-  if (await rateLimited("submit", key, school.online_payment ? 6 : 40, 60))
+  if (await rateLimited("submit", key, order.online ? 6 : 40, 60))
     return json({ error: "Trop d'envois depuis cette connexion. Réessayez dans une heure." }, 429);
 
   const raw = Object.fromEntries(
@@ -49,7 +66,7 @@ export async function POST(req: Request) {
   const d = parsed.data;
   // Un élève qui avait déjà payé par Wave quand le réglage a changé garde son reçu.
   const wave = d.wave_txn !== undefined;
-  if (school.online_payment && !wave)
+  if (order.online && !wave)
     return json({ error: "Le paiement se fait maintenant par Wave. Rechargez la page pour continuer." }, 409);
 
   let photo;
@@ -84,11 +101,21 @@ export async function POST(req: Request) {
         }
         await tx`insert into kadre.submissions
           (ref, first_name, last_name, class_name, phone, wave_txn, wave_txn_norm, amount_fcfa, copies, school_id,
-           photo_id, receipt_id, face_detected, ip_hash)
+           kind, delivery_zone, delivery_address, photo_id, receipt_id, face_detected, ip_hash)
           values (${ref}, ${titleCase(d.first_name)}, ${d.last_name.trim().toUpperCase()}, ${""},
-           ${d.phone}, ${d.wave_txn ?? null}, ${txnNorm}, ${school.price_fcfa}, ${school.copies}, ${school.id},
-           ${p.id}, ${receiptId}, ${d.face_detected === "1"}, ${key})`;
+           ${d.phone}, ${d.wave_txn ?? null}, ${txnNorm}, ${order.price}, ${order.copies}, ${order.school_id},
+           ${school ? "school" : "express"}, ${order.zone}, ${order.address},           ${p.id}, ${receiptId}, ${d.face_detected === "1"}, ${key})`;
       });
+      // Après la réponse : un e-mail lent ou refusé ne gêne jamais l'envoi.
+      after(() =>
+        (school
+          ? notifySchool(school.name)
+          : notifyExpress({
+              name: `${titleCase(d.first_name)} ${d.last_name.trim().toUpperCase()}`, phone: d.phone, amount: order.price, ref,
+              where: order.zone ? `Livraison : ${order.zone}, ${order.address}` : "Retrait sur place",
+            })
+        ).catch((e) => console.error("notify", e)),
+      );
       return json({ ok: true, ref });
     } catch (e: unknown) {
       const err = e as { code?: string; constraint_name?: string };

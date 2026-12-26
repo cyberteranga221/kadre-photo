@@ -4,14 +4,19 @@ import { useEffect, useState } from "react";
 import Shell from "@/components/Shell";
 import { ICheck } from "@/components/Icons";
 
-type Res = { status: string; first_name: string; school: string | null; reject_reason: string | null };
+type Res = { status: string; first_name: string; school: string | null; kind: string; pickup: boolean; reject_reason: string | null };
 
 const STAGES = [
   { t: "Demande reçue", d: "Votre photo va être contrôlée." },
   { t: "Photo validée", d: "Elle part à l'impression." },
   { t: "Photos imprimées", d: "Vous pouvez les récupérer auprès de votre école." },
 ];
-const LEVEL: Record<string, number> = { pending: 0, approved: 1, printed: 2 };
+const EXPRESS = (pickup: boolean) => [
+  ...STAGES.slice(0, 2),
+  { t: "Photos imprimées", d: pickup ? "Elles sont prêtes, vous pouvez venir les retirer." : "Nous vous appelons pour la livraison." },
+  { t: pickup ? "Photos retirées" : "Photos livrées", d: "Merci pour votre confiance." },
+];
+const LEVEL: Record<string, number> = { pending: 0, approved: 1, printed: 2, delivered: 3 };
 
 export default function Suivi() {
   const [ref, setRef] = useState("");
@@ -38,6 +43,8 @@ export default function Suivi() {
     setRes(d);
   }
 
+  const express = res?.kind === "express";
+  const stages = res && express ? EXPRESS(res.pickup) : STAGES;
   const lvl = res ? LEVEL[res.status] ?? 0 : 0;
 
   return (
@@ -69,20 +76,20 @@ export default function Suivi() {
         {res ? (
           <div className="animate-fade mt-10 border-t border-line pt-8" role="status">
             <h2 className="text-2xl font-extrabold tracking-tight">{res.first_name}</h2>
-            {res.school ? <p className="text-muted">{res.school}</p> : null}
+            {res.school || express ? <p className="text-muted">{res.school ?? "Photo urgente"}</p> : null}
             {res.status === "rejected" ? (
               <div className="mt-5 rounded-lg bg-danger-50 p-4 text-danger">
                 <p className="font-bold">Votre demande a été refusée</p>
                 {res.reject_reason ? <p className="mt-1">Motif : {res.reject_reason}</p> : null}
-                <p className="mt-1">Vous pouvez envoyer une nouvelle photo avec le lien de votre école.</p>
+                <p className="mt-1">{express ? "Contactez-nous si vous avez déjà payé." : "Vous pouvez envoyer une nouvelle photo avec le lien de votre école."}</p>
               </div>
             ) : (
               <ol className="mt-6">
-                {STAGES.map(({ t, d }, i) => {
+                {stages.map(({ t, d }, i) => {
                   const on = i <= lvl;
                   return (
                     <li key={t} className="relative flex gap-4 pb-7 last:pb-0" aria-current={i === lvl ? "step" : undefined}>
-                      {i < 2 ? <span className={`absolute left-[15px] top-8 h-[calc(100%-2rem)] w-0.5 ${i < lvl ? "bg-brand" : "bg-line"}`} /> : null}
+                      {i < stages.length - 1 ? <span className={`absolute left-[15px] top-8 h-[calc(100%-2rem)] w-0.5 ${i < lvl ? "bg-brand" : "bg-line"}`} /> : null}
                       <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${on ? "bg-brand text-white" : "border-2 border-line"}`}>{on ? <ICheck className="h-4 w-4" /> : null}</span>
                       <div className="pt-1">
                         <div className={on ? "font-bold" : "text-muted"}>{t}</div>

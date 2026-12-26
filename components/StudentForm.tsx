@@ -13,13 +13,15 @@ const PhotoCropper = dynamic(() => import("./PhotoCropper"), {
 type Props = {
   school: { slug: string; name: string; /** 0 si l'école encaisse */ price: number; online: boolean };
   wave: { number: string; name: string; link: string } | null;
+  /** Photo urgente : commande directe, avec livraison ou retrait. */
+  express?: { price: number; pickup: string; zones: { name: string; fee: number }[] };
 };
 type Errors = Record<string, string>;
 
 const fcfa = (n: number) => new Intl.NumberFormat("fr-FR").format(n) + " FCFA";
 const NAME_RE = /^[\p{L}][\p{L} '’.-]*$/u;
 // Ordre des champs à l'écran : on amène l'élève au premier qui pose problème.
-const ORDER = ["first_name", "last_name", "phone", "photo", "receipt", "wave_txn", "consent"];
+const ORDER = ["first_name", "last_name", "phone", "photo", "zone", "address", "receipt", "wave_txn", "consent"];
 
 async function shrinkImage(file: File, max = 1400, quality = 0.8): Promise<Blob> {
   const url = URL.createObjectURL(file);
@@ -68,10 +70,13 @@ function upload(fd: FormData, onProgress: (p: number) => void): Promise<{ status
   });
 }
 
-export default function StudentForm({ school, wave }: Props) {
+export default function StudentForm({ school, wave, express }: Props) {
   const [info, setInfo] = useState({ first_name: "", last_name: "", phone: "" });
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [crop, setCrop] = useState<CropResult | null>(null);
+  // Quartier livré, "" pour un retrait, null tant que rien n'est choisi.
+  const [zone, setZone] = useState<string | null>(express && !express.zones.length ? "" : null);
+  const [address, setAddress] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
   const [txn, setTxn] = useState("");
   const [consent, setConsent] = useState(false);
@@ -83,6 +88,7 @@ export default function StudentForm({ school, wave }: Props) {
   const [copied, setCopied] = useState(false);
   const honeypot = useRef<HTMLInputElement>(null);
   const receiptUrl = useObjectUrl(receipt);
+  const price = school.price + (express?.zones.find((z) => z.name === zone)?.fee ?? 0);
 
   useEffect(() => {
     import("./PhotoCropper").then((m) => m.preloadDetector());
@@ -99,6 +105,10 @@ export default function StudentForm({ school, wave }: Props) {
     if (!p) e.phone = "Entrez votre numéro de téléphone";
     else if (!/^\+?\d{9,15}$/.test(p)) e.phone = "Ce numéro n'est pas complet";
     if (!crop) e.photo = photoFile ? "La photo se prépare, patientez un instant" : "Ajoutez votre photo";
+    if (express) {
+      if (zone === null) e.zone = "Choisissez comment recevoir vos photos";
+      else if (zone && address.trim().length < 3) e.address = "Entrez votre adresse";
+    }
     if (school.online) {
       if (!receipt) e.receipt = "Ajoutez la capture du reçu";
       if (txn.trim().length < 4) e.wave_txn = "Entrez l'identifiant de transaction";
@@ -129,7 +139,11 @@ export default function StudentForm({ school, wave }: Props) {
     setProgress(0);
     try {
       const fd = new FormData();
-      fd.set("school", school.slug);
+      if (express) {
+        fd.set("kind", "express");
+        fd.set("zone", zone || "");
+        fd.set("address", address);
+      } else fd.set("school", school.slug);
       fd.set("first_name", info.first_name);
       fd.set("last_name", info.last_name);
       fd.set("phone", info.phone);
@@ -162,7 +176,7 @@ export default function StudentForm({ school, wave }: Props) {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  if (done) return <Success school={school} code={done} onCopy={() => copy(done)} copied={copied} />;
+  if (done) return <Success school={school} pickup={express ? (zone ? "" : express.pickup) : undefined} code={done} onCopy={() => copy(done)} copied={copied} />;
 
   const err = (k: string) => (errors[k] ? <p id={`${k}-err`} className="err">{errors[k]}</p> : null);
   const inv = (k: string) => ({ "aria-invalid": errors[k] ? true : undefined, "aria-describedby": errors[k] ? `${k}-err` : undefined });
@@ -228,13 +242,40 @@ export default function StudentForm({ school, wave }: Props) {
         </div>
       </Part>
 
+      {express ? (
+        <Part title="Livraison">
+          <div data-field>
+            <div id="zone" tabIndex={-1} role="radiogroup" aria-label="Comment recevoir vos photos" className="divide-y divide-line rounded-lg border border-line outline-none" {...inv("zone")}>
+              {[...express.zones.map((z) => ({ v: z.name, t: z.name, d: "Livraison", p: z.fee })), ...(express.pickup ? [{ v: "", t: "Je viens les retirer", d: express.pickup, p: 0 }] : [])].map((o) => (
+                <label key={o.v} className={`flex cursor-pointer items-center gap-3 p-4 first:rounded-t-lg last:rounded-b-lg ${zone === o.v ? "bg-brand-50" : "hover:bg-paper"}`}>
+                  <input type="radio" name="zone" className="h-5 w-5 shrink-0 accent-brand" checked={zone === o.v} onChange={() => { setZone(o.v); clear("zone"); clear("address"); }} />
+                  <span className="min-w-0 flex-1"><b className="block">{o.t}</b><span className="text-sm text-muted">{o.d}</span></span>
+                  <b className="shrink-0 whitespace-nowrap tabular-nums">{fcfa(express.price + o.p)}</b>
+                </label>
+              ))}
+            </div>
+            {err("zone")}
+          </div>
+          {zone ? (
+            <div data-field className="mt-5">
+              <label className="label" htmlFor="address">Adresse de livraison</label>
+              <input id="address" className="field" autoComplete="street-address" maxLength={200} placeholder="Rue, immeuble, repère proche" value={address}
+                onChange={(e) => { setAddress(e.target.value); clear("address"); }} {...inv("address")} />
+              {err("address")}
+            </div>
+          ) : null}
+        </Part>
+      ) : null}
+
       {school.online && wave ? (
         <Part title="Votre paiement Wave">
           <div className="rounded-lg border border-line bg-paper p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-sm text-muted">Montant à payer</div>
-                <div className="text-3xl font-extrabold tracking-tight">{fcfa(school.price)}</div>
+                {express && zone === null ? (
+                  <div className="font-bold">Choisissez d&apos;abord la livraison</div>
+                ) : <div data-total className="text-3xl font-extrabold tracking-tight">{fcfa(price)}</div>}
               </div>
               {wave.link ? (
                 <a href={wave.link} target="_blank" rel="noopener noreferrer" className="btn bg-wave text-[#04263a] hover:brightness-95">
@@ -286,7 +327,7 @@ export default function StudentForm({ school, wave }: Props) {
           <label className="flex cursor-pointer items-start gap-3">
             <input id="consent" type="checkbox" className="mt-0.5 h-6 w-6 shrink-0 accent-brand" checked={consent}
               onChange={(e) => { setConsent(e.target.checked); clear("consent"); }} {...inv("consent")} />
-            <span>J&apos;accepte que ma photo soit utilisée uniquement pour imprimer mes photos d&apos;identité.</span>
+            <span>J&apos;accepte que ma photo soit utilisée uniquement pour imprimer{express ? " et me remettre" : ""} mes photos d&apos;identité.</span>
           </label>
           {err("consent")}
         </div>
@@ -318,13 +359,15 @@ function FileInput({ id, onFile }: { id: string; onFile: (f: File) => void }) {
   );
 }
 
-function Success({ school, code, onCopy, copied }: { school: Props["school"]; code: string; onCopy: () => void; copied: boolean }) {
+function Success({ school, pickup, code, onCopy, copied }: { school: Props["school"]; /** photo urgente : adresse de retrait, vide si livraison */ pickup?: string; code: string; onCopy: () => void; copied: boolean }) {
   return (
     <div className="animate-fade" role="status">
       <span className="grid h-14 w-14 place-items-center rounded-full bg-ok text-white"><ICheck className="h-7 w-7" /></span>
       <h2 className="mt-5 text-3xl font-extrabold tracking-tight">Demande envoyée</h2>
       <p className="mt-2 text-lg text-muted">
-        Votre photo va être contrôlée puis imprimée. Vous récupérerez vos tirages auprès de votre école, {school.name}.
+        Votre photo va être contrôlée puis imprimée.{" "}
+        {pickup === undefined ? `Vous récupérerez vos tirages auprès de votre école, ${school.name}.`
+          : pickup ? `Nous vous appelons dès qu'elle est prête. Retrait : ${pickup}.` : "Gardez votre téléphone allumé, nous vous appelons pour la livraison."}
       </p>
       <div className="mt-8 rounded-lg border border-line bg-paper p-5">
         <div className="text-sm font-semibold text-muted">Votre code de suivi</div>

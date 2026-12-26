@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Public_Sans } from "next/font/google";
+import { SITE } from "@/lib/site";
 import "./globals.css";
 
 const font = Public_Sans({ subsets: ["latin"], variable: "--font-public", display: "swap" });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://sunuphoto.vercel.app"),
+  metadataBase: new URL(SITE),
   title: { default: "SunuPhoto : photos d'identité pour les écoles", template: "%s | SunuPhoto" },
   description: "L'élève envoie sa photo depuis son téléphone. Elle est cadrée au format 3,5 × 4,5 cm, imprimée et remise à l'école.",
   icons: { icon: "/icon.svg", apple: "/apple-icon.png" },

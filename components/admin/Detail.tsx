@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { IArrowLeft, IArrowRight, ICheck, IPhone, ITrash, IX } from "@/components/Icons";
-import { ST, fcfa, plural, when, type Row, type School, type Status } from "./shared";
+import { whatsapp } from "@/lib/site";
+import { ST, fcfa, origin, plural, when, type Row, type School, type Status } from "./shared";
 
 export default function Detail({
   r, school, double, pos, total, onClose, onStatus, onDelete, onNext, onPrev,
@@ -24,7 +25,7 @@ export default function Detail({
             <div className="truncate text-lg font-extrabold">{r.last_name} {r.first_name}</div>
             <div className="flex items-center gap-2 text-sm text-muted">
               <span className={`shrink-0 rounded px-2 py-0.5 text-xs font-bold ${ST[r.status].cls}`}>{ST[r.status].label}</span>
-              <span className="truncate">{school?.name ?? "Sans école"}</span>
+              <span className="truncate">{origin(r, school)}</span>
             </div>
           </div>
           <div className="flex shrink-0 items-center">
@@ -77,7 +78,10 @@ export default function Detail({
               {r.status === "pending" || r.status === "rejected" ? (
                 <button className="btn btn-primary flex-[2]" onClick={async () => { await onStatus(r, "approved"); onNext(); }}><ICheck /> Valider</button>
               ) : null}
-              {r.status !== "rejected" ? <button className="btn btn-ghost flex-1 text-danger" onClick={() => setRejecting(true)}>Refuser</button> : null}
+              {r.kind === "express" && r.status === "printed" ? (
+                <button className="btn btn-primary flex-[2]" onClick={() => onStatus(r, "delivered")}><ICheck /> {r.delivery_zone ? "Marquer comme livrée" : "Marquer comme retirée"}</button>
+              ) : null}
+              {r.status !== "rejected" && r.status !== "delivered" ? <button className="btn btn-ghost flex-1 text-danger" onClick={() => setRejecting(true)}>Refuser</button> : null}
               {r.status !== "pending" ? <button className="btn btn-ghost flex-1" onClick={() => onStatus(r, "pending")}>Remettre à vérifier</button> : null}
             </div>
           )}
@@ -97,6 +101,10 @@ export default function Detail({
 function Infos({ r }: { r: Row }) {
   const items: [string, React.ReactNode][] = [
     ["Téléphone", <a key="t" className="inline-flex items-center gap-1.5 text-brand hover:underline" href={`tel:${r.phone}`}><IPhone className="h-4 w-4" />{r.phone}</a>],
+    ...(r.kind === "express" ? [
+      ["WhatsApp", <a key="wa" className="text-brand hover:underline" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${whatsapp(r.phone)}`}>Écrire au client</a>],
+      r.delivery_zone ? ["Livraison", `${r.delivery_zone}, ${r.delivery_address}`] : ["Livraison", "Le client vient retirer"],
+    ] as [string, React.ReactNode][] : []),
     ["Commande", plural(r.copies, "photo")],
     [r.wave_txn ? "Payé par Wave" : "Dû par l'école", fcfa(r.amount_fcfa)],
     ...(r.wave_txn ? [["Transaction", <span key="w" className="break-all">{r.wave_txn}</span>] as [string, React.ReactNode]] : []),

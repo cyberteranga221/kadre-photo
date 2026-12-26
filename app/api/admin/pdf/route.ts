@@ -1,7 +1,7 @@
 import { sql } from "@/lib/db";
 import { isAdmin } from "@/lib/session";
 import { json, sameOrigin } from "@/lib/security";
-import { buildPdf, type PdfRow } from "@/lib/pdf";
+import { URGENT, buildPdf, type PdfRow } from "@/lib/pdf";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -13,7 +13,8 @@ export async function POST(req: Request) {
   if (!ids.length || ids.length > 1500 || !ids.every((i) => /^[0-9a-f-]{36}$/i.test(i)))
     return json({ error: "Sélection invalide" }, 400);
   const rows = await sql<PdfRow[]>`
-    select s.id, s.first_name, s.last_name, coalesce(sc.name, '') as school, s.photo_id, s.ref, s.copies
+    select s.id, s.first_name, s.last_name, case when s.kind = 'express' then ${URGENT} else coalesce(sc.name, '') end as school, s.photo_id, s.ref, s.copies,
+      case when s.kind = 'express' then concat_ws(', ', coalesce(s.delivery_zone, 'Retrait'), s.delivery_address, s.phone) end as deliver
     from kadre.submissions s left join kadre.schools sc on sc.id = s.school_id
     where s.id in ${sql(ids)} and s.status in ('approved', 'printed')`;
   if (!rows.length) return json({ error: "Aucune photo validée dans la sélection." }, 400);
@@ -21,7 +22,7 @@ export async function POST(req: Request) {
   const bytes = await buildPdf(rows, {
     labels: body.labels !== false,
     index: body.index !== false,
-    title: `${schools.length === 1 && schools[0] ? schools[0] : "SunuPhoto"} — ${rows.length} élève${rows.length > 1 ? "s" : ""}`,
+    title: `${schools.length === 1 && schools[0] ? schools[0] : "SunuPhoto"} — ${rows.length} demande${rows.length > 1 ? "s" : ""}`,
   });
   if (body.markPrinted) {
     await sql`update kadre.submissions set status = 'printed', printed_at = now()
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
   return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="photos_3.5x4.5_A4_${rows.length}eleves_${stamp}.pdf"`,
+      "Content-Disposition": `attachment; filename="photos_3.5x4.5_A4_${rows.length}demandes_${stamp}.pdf"`,
       "Cache-Control": "no-store",
     },
   });
