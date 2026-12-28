@@ -93,7 +93,7 @@ export default function Printing() {
             <button className="btn btn-primary mt-4 min-h-12 w-full" disabled={printing || !chosen.length} onClick={() => print(chosen.map((r) => r.id), mark)}>
               {printing ? <><span className="spinner" /> Création du PDF</> : <><IPrinter /> Télécharger le PDF</>}
             </button>
-            <p className="mt-3 text-sm text-muted">Imprime en taille réelle (100 %). La feuille de distribution, avec les noms, est à la fin du PDF.</p>
+            <p className="mt-3 text-sm text-muted">Imprime en taille réelle (100 %). Chaque photo porte un numéro en dessous. La liste à la fin du PDF dit à qui elle appartient.</p>
           </aside>
         </div>
       )}

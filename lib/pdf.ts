@@ -69,10 +69,18 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
   }
 
   const embedded = new Map<string, Awaited<ReturnType<PDFDocument["embedJpg"]>>>();
-  const where: { row: PdfRow; page: number; pos: number }[] = [];
+  // Photos numérotées à la suite sur toute l'impression : le même numéro est sous la photo et dans la liste.
+  const places = new Map<string, { row: PdfRow; from: number; to: number; sheets: number[] }>();
+  const sheets = Math.ceil(tiles.length / PER);
+  const stamp = new Date().toLocaleString("fr-FR", { timeZone: "Africa/Dakar", dateStyle: "short", timeStyle: "short" });
+  const grey = rgb(0.35, 0.35, 0.35);
+  let num = 0;
   let page: PDFPage | null = null;
   tiles.forEach((t, i) => {
-    if (i % PER === 0) page = doc.addPage([PAGE_W, PAGE_H]);
+    if (i % PER === 0) {
+      page = doc.addPage([PAGE_W, PAGE_H]);
+      page.drawText(plain(`Feuille ${i / PER + 1} sur ${sheets}, imprimée le ${stamp}`), { x: MX * MM, y: PAGE_H - (MY - 1.5) * MM, size: 7, font: reg, color: grey });
+    }
     const { x, y } = cell(i);
     const p = page!;
     if (t.kind === "label") {
@@ -83,8 +91,18 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
       p.drawText(sub, { x: x + (W * MM - reg.widthOfTextAtSize(sub, 8)) / 2, y: y + (H * MM) / 2 - 16, size: 8, font: reg, color: rgb(0.35, 0.35, 0.35) });
       return;
     }
-    where.push({ row: t.row, page: Math.floor(i / PER) + 1, pos: (i % PER) + 1 });
+    num++;
+    const sheet = Math.floor(i / PER) + 1;
+    const place = places.get(t.row.id);
+    if (!place) places.set(t.row.id, { row: t.row, from: num, to: num, sheets: [sheet] });
+    else {
+      place.to = num;
+      if (!place.sheets.includes(sheet)) place.sheets.push(sheet);
+    }
     p.drawRectangle({ x: x - 0.4, y: y - 0.4, width: W * MM + 0.8, height: H * MM + 0.8, borderColor: rgb(0.75, 0.75, 0.75), borderWidth: 0.4 });
+    // Entre deux rangées (2 mm) : le numéro reste hors de la photo une fois découpée.
+    const n = String(num);
+    p.drawText(n, { x: x + (W * MM - bold.widthOfTextAtSize(n, 5.5)) / 2, y: y - 4.8, size: 5.5, font: bold, color: rgb(0.1, 0.1, 0.1) });
   });
 
   // Intégration des images (asynchrone, après la mise en page)
@@ -103,35 +121,42 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
     pages[Math.floor(i / PER)].drawImage(img, { x, y, width: W * MM, height: H * MM });
   }
 
-  // Feuille de distribution
-  if (opts.index && where.length) {
+  // Feuille de distribution : numéros des photos, petit portrait et nom
+  if (opts.index && places.size) {
+    const ink = rgb(0.1, 0.1, 0.1), left = 18 * MM, right = PAGE_W - 18 * MM, tx = left + 50 * MM, ROW = 12 * MM;
     let p = doc.addPage([PAGE_W, PAGE_H]);
     let y = PAGE_H - 20 * MM;
-    const line = (txt: string, f: PDFFont, s: number, c = rgb(0.1, 0.1, 0.1)) => {
-      if (y < 15 * MM) {
-        p = doc.addPage([PAGE_W, PAGE_H]);
-        y = PAGE_H - 20 * MM;
-      }
-      p.drawText(txt, { x: 18 * MM, y, size: s, font: f, color: c });
-      y -= s + 5;
+    const room = (h: number) => {
+      if (y - h > 12 * MM) return false;
+      p = doc.addPage([PAGE_W, PAGE_H]);
+      y = PAGE_H - 15 * MM;
+      return true;
     };
-    line("Feuille de distribution", bold, 16);
-    line(`${plain(opts.title)} — ${new Date().toLocaleDateString("fr-FR")}`, reg, 9, rgb(0.4, 0.4, 0.4));
-    y -= 6;
-    let cls = "";
-    const seen = new Set<string>();
-    for (const w of where) {
-      if (seen.has(w.row.id)) continue;
-      seen.add(w.row.id);
-      if (w.row.school !== cls) {
-        cls = w.row.school;
-        if (cls) {
-          y -= 4;
-          line(cls, bold, 11);
-        }
+    p.drawText("Feuille de distribution", { x: left, y, size: 16, font: bold, color: ink });
+    p.drawText(plain(`${opts.title}, imprimé le ${stamp}`), { x: left, y: y - 15, size: 9, font: reg, color: grey });
+    p.drawText("Chaque numéro est écrit sous la photo, sur la feuille.", { x: left, y: y - 27, size: 9, font: reg, color: grey });
+    y -= 38;
+    let school = "";
+    for (const { row, from, to, sheets: on } of places.values()) {
+      const extra: string[] = [];
+      for (let d = row.deliver || ""; d; d = d.slice(75)) extra.push(d.slice(0, 75));
+      const h = Math.max(ROW, (12 + 10 * (extra.length + 1)) + 8);
+      const fresh = row.school !== school;
+      const moved = room(h + (fresh ? 24 : 0));
+      if (row.school && (fresh || moved)) {
+        p.drawText(row.school + (fresh ? "" : " (suite)"), { x: left, y: y - 14, size: 11, font: bold, color: ink });
+        y -= 22;
       }
-      line(`p.${w.page} n°${String(w.pos).padStart(2, " ")}   ${w.row.last_name} ${w.row.first_name}   ×${w.row.copies}   (${w.row.ref})`, reg, 9);
-      if (w.row.deliver) for (let d = w.row.deliver; d; d = d.slice(95)) line(`          ${d.slice(0, 95)}`, reg, 9, rgb(0.35, 0.35, 0.35));
+      school = row.school;
+      p.drawLine({ start: { x: left, y }, end: { x: right, y }, thickness: 0.4, color: rgb(0.8, 0.8, 0.8) });
+      p.drawText(from === to ? `Photo ${from}` : `Photos ${from} ${to === from + 1 ? "et" : "à"} ${to}`, { x: left, y: y - 15, size: 11, font: bold, color: ink });
+      p.drawText(on.length > 1 ? `Feuilles ${on.join(" et ")}` : `Feuille ${on[0]}`, { x: left, y: y - 26, size: 8, font: reg, color: grey });
+      const img = embedded.get(row.photo_id);
+      if (img) p.drawImage(img, { x: tx - 12 * MM, y: y - 11 * MM, width: 7.8 * MM, height: 10 * MM });
+      const name = `${row.last_name} ${row.first_name}`;
+      p.drawText(name, { x: tx, y: y - 15, size: fit(bold, name, 11, right - tx), font: bold, color: ink });
+      [`${row.copies} photo${row.copies > 1 ? "s" : ""}, code ${row.ref}`, ...extra].forEach((t, k) => p.drawText(t, { x: tx, y: y - 26 - 10 * k, size: 8, font: reg, color: grey }));
+      y -= h;
     }
   }
   return doc.save();
