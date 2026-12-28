@@ -69,12 +69,13 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
   }
 
   const embedded = new Map<string, Awaited<ReturnType<PDFDocument["embedJpg"]>>>();
-  // Photos numérotées à la suite sur toute l'impression : le même numéro est sous la photo et dans la liste.
+  // Photos numérotées à la suite sur toute l'impression : le même numéro est sur la photo et dans la liste.
   const places = new Map<string, { row: PdfRow; from: number; to: number; sheets: number[] }>();
   const sheets = Math.ceil(tiles.length / PER);
   const stamp = new Date().toLocaleString("fr-FR", { timeZone: "Africa/Dakar", dateStyle: "short", timeStyle: "short" });
   const grey = rgb(0.35, 0.35, 0.35);
   let num = 0;
+  const numbers = new Map<number, string>(); // case -> numéro
   let page: PDFPage | null = null;
   tiles.forEach((t, i) => {
     if (i % PER === 0) {
@@ -91,7 +92,7 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
       p.drawText(sub, { x: x + (W * MM - reg.widthOfTextAtSize(sub, 8)) / 2, y: y + (H * MM) / 2 - 16, size: 8, font: reg, color: rgb(0.35, 0.35, 0.35) });
       return;
     }
-    num++;
+    numbers.set(i, String(++num));
     const sheet = Math.floor(i / PER) + 1;
     const place = places.get(t.row.id);
     if (!place) places.set(t.row.id, { row: t.row, from: num, to: num, sheets: [sheet] });
@@ -100,9 +101,6 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
       if (!place.sheets.includes(sheet)) place.sheets.push(sheet);
     }
     p.drawRectangle({ x: x - 0.4, y: y - 0.4, width: W * MM + 0.8, height: H * MM + 0.8, borderColor: rgb(0.75, 0.75, 0.75), borderWidth: 0.4 });
-    // Entre deux rangées (2 mm) : le numéro reste hors de la photo une fois découpée.
-    const n = String(num);
-    p.drawText(n, { x: x + (W * MM - bold.widthOfTextAtSize(n, 5.5)) / 2, y: y - 4.8, size: 5.5, font: bold, color: rgb(0.1, 0.1, 0.1) });
   });
 
   // Intégration des images (asynchrone, après la mise en page)
@@ -119,6 +117,10 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
     }
     const { x, y } = cell(i);
     pages[Math.floor(i / PER)].drawImage(img, { x, y, width: W * MM, height: H * MM });
+    // Petit numéro sur la photo, en bas à droite, à 1 mm des bords pour survivre à la découpe.
+    const n = numbers.get(i)!, nw = bold.widthOfTextAtSize(n, 5.5) + 3, nx = x + (W - 1) * MM - nw, ny = y + 1 * MM;
+    pages[Math.floor(i / PER)].drawRectangle({ x: nx, y: ny, width: nw, height: 6, color: rgb(1, 1, 1) });
+    pages[Math.floor(i / PER)].drawText(n, { x: nx + 1.5, y: ny + 1.05, size: 5.5, font: bold, color: rgb(0.1, 0.1, 0.1) });
   }
 
   // Feuille de distribution : numéros des photos, petit portrait et nom
@@ -134,7 +136,7 @@ export async function buildPdf(rows: PdfRow[], opts: { labels: boolean; index: b
     };
     p.drawText("Feuille de distribution", { x: left, y, size: 16, font: bold, color: ink });
     p.drawText(plain(`${opts.title}, imprimé le ${stamp}`), { x: left, y: y - 15, size: 9, font: reg, color: grey });
-    p.drawText("Chaque numéro est écrit sous la photo, sur la feuille.", { x: left, y: y - 27, size: 9, font: reg, color: grey });
+    p.drawText("Chaque numéro est écrit sur la photo, en bas à droite.", { x: left, y: y - 27, size: 9, font: reg, color: grey });
     y -= 38;
     let school = "";
     for (const { row, from, to, sheets: on } of places.values()) {
