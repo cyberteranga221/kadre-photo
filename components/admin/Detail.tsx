@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { IArrowLeft, IArrowRight, IChat, ICheck, IPhone, ITrash, IX } from "@/components/Icons";
-import { whatsapp } from "@/lib/site";
+import { NO_PAYMENT, rejectMessage, whatsapp } from "@/lib/site";
 import { Badge, EASE, Photo } from "./ui";
 import { fcfa, origin, plural, when, type Row, type School, type Status } from "./shared";
 
@@ -107,7 +107,7 @@ export default function Detail({ r, ids, rows, school, double, onGo, onStatus, o
 
             <div className="mt-5 flex flex-wrap gap-2">
               <a className="btn btn-ghost btn-sm" href={`tel:${r.phone}`}><IPhone className="h-4 w-4" /> Appeler</a>
-              <a className="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${whatsapp(r.phone)}`}><IChat className="h-4 w-4" /> WhatsApp</a>
+              <a className="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${whatsapp(r.phone)}${r.status === "rejected" ? `?text=${encodeURIComponent(rejectMessage(r, school))}` : ""}`}><IChat className="h-4 w-4" /> {r.status === "rejected" ? "Prévenir sur WhatsApp" : "WhatsApp"}</a>
               <button className="btn btn-sm text-danger hover:bg-danger-50 sm:ml-auto" onClick={() => onDelete(r)}><ITrash className="h-4 w-4" /> Supprimer</button>
             </div>
             <p className="mt-5 text-sm text-muted">
@@ -124,7 +124,7 @@ export default function Detail({ r, ids, rows, school, double, onGo, onStatus, o
           {rejecting ? (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); act("rejected", reason); }}>
               <div className="flex flex-wrap gap-2">
-                {["Photo floue", "Visage mal cadré", "Fond trop chargé", "Paiement introuvable"].map((t) => (
+                {["Photo floue", "Visage mal cadré", "Fond trop chargé", NO_PAYMENT].map((t) => (
                   <button key={t} type="button" onClick={() => setReason(t)} aria-pressed={reason === t}
                     className={`rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors ${reason === t ? "border-brand bg-brand-50 text-brand" : "border-line hover:bg-paper"}`}>{t}</button>
                 ))}

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import type { CropResult } from "./PhotoCropper";
 import { IArrowLeft, IArrowRight, ICamera, ICheck, ICopy, IExternal, IImage } from "./Icons";
 import Camera from "./Camera";
+import { PHOTO_RULES } from "@/lib/site";
 
 const PhotoCropper = dynamic(() => import("./PhotoCropper"), {
   ssr: false,
@@ -327,7 +328,7 @@ export default function StudentForm({ school, wave, express }: Props) {
                   </div>
                 </div>
                 <ul className="mt-5 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-                  {["Mur clair et uni derrière vous", "Visage de face, bien droit", "Lumière devant vous, sans ombre", "Sans lunettes de soleil ni casquette"].map((t) => (
+                  {PHOTO_RULES.map((t) => (
                     <li key={t} className="flex items-start gap-2"><ICheck className="mt-0.5 h-5 w-5 shrink-0 text-ok" />{t}</li>
                   ))}
                 </ul>
